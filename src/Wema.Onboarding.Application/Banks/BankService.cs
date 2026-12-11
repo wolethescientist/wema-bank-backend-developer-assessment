@@ -21,6 +21,19 @@ public sealed class BankDirectorySnapshot(IReadOnlyList<BankResponse> banks)
     public IReadOnlyList<BankResponse> Banks { get; } = banks;
 }
 
+/// <summary>
+/// Keeps a copy of the last bank list we got from ALAT. If ALAT goes down later, we can still
+/// answer with this copy instead of an error.
+/// </summary>
+public sealed class LastKnownBankList
+{
+    private BankDirectorySnapshot? _snapshot;
+
+    public BankDirectorySnapshot? Snapshot => Volatile.Read(ref _snapshot);
+
+    public void Remember(BankDirectorySnapshot snapshot) => Volatile.Write(ref _snapshot, snapshot);
+}
+
 public sealed class BankDirectoryOptions
 {
     public const string SectionName = "BankDirectory";
@@ -46,10 +59,19 @@ public interface IBankService
 public sealed partial class BankService(
     IBankDirectoryClient client,
     HybridCache cache,
+    LastKnownBankList lastKnown,
     IOptions<BankDirectoryOptions> options,
     ILogger<BankService> logger) : IBankService
 {
     internal const string CacheKey = "banks:all:v1";
+
+    internal static readonly TimeSpan RetryAfterFailure = TimeSpan.FromMinutes(1);
+
+    private static readonly HybridCacheEntryOptions FallbackCacheOptions = new()
+    {
+        Expiration = RetryAfterFailure,
+        LocalCacheExpiration = RetryAfterFailure,
+    };
 
     private readonly HybridCacheEntryOptions _cacheOptions = new()
     {
@@ -63,8 +85,13 @@ public sealed partial class BankService(
         {
             var snapshot = await cache.GetOrCreateAsync(
                 CacheKey,
-                client,
-                static async (c, ct) => new BankDirectorySnapshot(await c.GetBanksAsync(ct)),
+                (client, lastKnown),
+                static async (state, ct) =>
+                {
+                    var fresh = new BankDirectorySnapshot(await state.client.GetBanksAsync(ct));
+                    state.lastKnown.Remember(fresh);
+                    return fresh;
+                },
                 _cacheOptions,
                 cancellationToken: cancellationToken);
 
@@ -72,11 +99,23 @@ public sealed partial class BankService(
         }
         catch (BankDirectoryUnavailableException ex)
         {
-            LogDirectoryUnavailable(logger, ex);
-            return BankErrors.DirectoryUnavailable;
+            if (lastKnown.Snapshot is not { } stale)
+            {
+                LogDirectoryUnavailable(logger, ex);
+                return BankErrors.DirectoryUnavailable;
+            }
+
+            // ALAT is down, but we have an earlier list. Return that and hold on to it for a minute,
+            // so callers don't all wait for ALAT to fail again. After that minute we ask ALAT again.
+            LogServingLastKnownList(logger, ex);
+            await cache.SetAsync(CacheKey, stale, FallbackCacheOptions, cancellationToken: cancellationToken);
+            return Result<IReadOnlyList<BankResponse>>.Success(stale.Banks);
         }
     }
 
-    [LoggerMessage(Level = LogLevel.Error, Message = "Bank directory request failed")]
+    [LoggerMessage(Level = LogLevel.Error, Message = "Bank directory request failed and no earlier bank list is available")]
     private static partial void LogDirectoryUnavailable(ILogger logger, Exception exception);
+
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Bank directory request failed; serving the last bank list fetched successfully")]
+    private static partial void LogServingLastKnownList(ILogger logger, Exception exception);
 }

@@ -18,11 +18,39 @@ public sealed class BankServiceTests
     private readonly IBankDirectoryClient _client = Substitute.For<IBankDirectoryClient>();
     private readonly HybridCache _cache = new ServiceCollection().AddHybridCache().Services.BuildServiceProvider().GetRequiredService<HybridCache>();
 
-    private BankService CreateSut() => new(
+    private readonly LastKnownBankList _lastKnown = new();
+
+    private BankService CreateSut(HybridCache? cache = null) => new(
         _client,
-        _cache,
+        cache ?? _cache,
+        _lastKnown,
         Options.Create(new BankDirectoryOptions { CacheDuration = TimeSpan.FromHours(1) }),
         NullLogger<BankService>.Instance);
+
+    private static HybridCache NewCache() =>
+        new ServiceCollection().AddHybridCache().Services.BuildServiceProvider().GetRequiredService<HybridCache>();
+
+    [Fact]
+    public async Task GetBanks_WhenUpstreamFailsAfterAnEarlierSuccess_ServesTheLastKnownList()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        _client.GetBanksAsync(Arg.Any<CancellationToken>()).Returns(Banks);
+        await CreateSut().GetBanksAsync(ct);
+
+        // An empty cache, as if the hour has passed and we have to ask ALAT again.
+        _client.GetBanksAsync(Arg.Any<CancellationToken>())
+            .Returns(Task.FromException<IReadOnlyList<BankResponse>>(new BankDirectoryUnavailableException("down")));
+        var sut = CreateSut(NewCache());
+        _client.ClearReceivedCalls();
+
+        var duringOutage = await sut.GetBanksAsync(ct);
+        var nextRequest = await sut.GetBanksAsync(ct);
+
+        duringOutage.IsSuccess.ShouldBeTrue();
+        duringOutage.Value.ShouldBe(Banks);
+        nextRequest.Value.ShouldBe(Banks);
+        await _client.Received(1).GetBanksAsync(Arg.Any<CancellationToken>());
+    }
 
     [Fact]
     public async Task GetBanks_ReturnsTheUpstreamList()

@@ -34,6 +34,7 @@ public static class DependencyInjection
         services.AddScoped<ICustomerOnboardingService, CustomerOnboardingService>();
         services.AddScoped<ICustomerQueryService, CustomerQueryService>();
         services.AddScoped<ILocationService, LocationService>();
+        services.AddSingleton<LastKnownBankList>();
         services.AddScoped<IBankService, BankService>();
 
         services.AddValidatorsFromAssemblyContaining<OnboardCustomerRequestValidator>(ServiceLifetime.Singleton, includeInternalTypes: false);

@@ -100,8 +100,10 @@ public static class DependencyInjection
             })
             .AddStandardResilienceHandler(options =>
             {
-                options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(10);
-                options.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(30);
+                // ALAT usually answers in about a second. Wait at most 5 seconds per try and 12 seconds
+                // in total, so nobody is left waiting half a minute when ALAT is down.
+                options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(5);
+                options.TotalRequestTimeout.Timeout = TimeSpan.FromSeconds(12);
             });
     }
 }

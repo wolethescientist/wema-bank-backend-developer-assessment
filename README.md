@@ -240,11 +240,11 @@ I didn't want the rule to depend on the application code alone, so the database 
 
 ### Banks from ALAT
 
-The service calls `GET https://wema-alatdev-apimgt.azure-api.net/alat-test/api/Shared/GetAllBanks` through a typed `HttpClient` with the standard resilience handler: retries with jitter, a 10-second timeout per attempt, 30 seconds in total, and a circuit breaker.
+The service calls `GET https://wema-alatdev-apimgt.azure-api.net/alat-test/api/Shared/GetAllBanks` through a typed `HttpClient` with the standard resilience handler: retries with jitter, a 5-second timeout per attempt, 12 seconds in total, and a circuit breaker.
 
 The JSON is read straight from the network stream with source-generated `System.Text.Json` and mapped to our own `BankResponse`, so if ALAT changes its response format, our clients don't notice.
 
-The upstream call takes about a second and the bank list rarely changes, so I cache it for an hour with `HybridCache`, and repeat requests come back in a few milliseconds. If many requests miss the cache at the same moment, they share a single upstream call rather than all hitting ALAT at once. Failures are never cached, and if ALAT is down with nothing in the cache, the endpoint returns a clean 503.
+The upstream call takes about a second and the bank list rarely changes, so I cache it for an hour with `HybridCache`, and repeat requests come back in a few milliseconds. If many requests miss the cache at the same moment, they share a single upstream call rather than all hitting ALAT at once. If ALAT goes down after we've fetched the list at least once, the service answers with the last list it got and asks ALAT again a minute later. Only if ALAT has never answered since the service started does the endpoint return a 503.
 
 ### Efficiency and memory
 

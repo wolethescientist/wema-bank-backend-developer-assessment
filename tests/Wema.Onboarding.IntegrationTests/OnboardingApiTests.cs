@@ -198,7 +198,7 @@ public sealed class OnboardingApiTests(OnboardingApiFactory factory)
     }
 
     [Fact]
-    public async Task Banks_AreServedFromTheDirectory_And503WhenItIsDown()
+    public async Task Banks_AreServedFromTheDirectory_AndFromTheLastKnownListDuringAnOutage()
     {
         var cache = factory.Services.GetRequiredService<HybridCache>();
 
@@ -211,10 +211,9 @@ public sealed class OnboardingApiTests(OnboardingApiFactory factory)
             factory.Banks.Fail = true;
             await cache.RemoveAsync("banks:all:v1", Ct);
 
-            var response = await _client.GetAsync("/api/v1/banks", Ct);
+            var duringOutage = await _client.GetFromJsonAsync<List<BankResponse>>("/api/v1/banks", Json, Ct);
 
-            response.StatusCode.ShouldBe(HttpStatusCode.ServiceUnavailable);
-            (await ProblemAsync(response)).GetProperty("code").GetString().ShouldBe("banks.directory_unavailable");
+            duringOutage!.Select(b => b.BankCode).ShouldBe(["035", "044"]);
         }
         finally
         {
