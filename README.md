@@ -220,10 +220,6 @@ The service calls ALAT's `GetAllBanks` operation, the one listed as "Get Banks" 
 
 Read queries don't track entities and select only the columns they need, every lookup is backed by an index, and the customer list is paginated so it stays small however many customers there are. Reference data and the bank list are cached in memory. The Docker image is a small chiseled .NET image, and the running API uses about 110 MB of memory.
 
-### Beyond the brief
-
-A few things go past what the brief strictly asks for. I kept them because each one is small and is what I'd expect from a bank's service: the states and LGAs endpoints (otherwise a client can't know which IDs to send), resending an OTP, rate limiting on the OTP endpoints, health checks, Docker Compose so the project runs with one command, and integration tests against a real database. None of them changes how the required endpoints behave.
-
 ## Assumptions
 
 The brief leaves some details open, so here is how I filled them in:
