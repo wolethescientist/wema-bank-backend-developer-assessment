@@ -3,10 +3,6 @@ using System.Text.RegularExpressions;
 
 namespace Wema.Onboarding.Domain.Customers;
 
-/// <summary>
-/// Parses Nigerian mobile numbers into a single canonical E.164 form (<c>+234XXXXXXXXXX</c>)
-/// so that "08031234567", "2348031234567" and "+234 803 123 4567" are treated as the same number.
-/// </summary>
 public static partial class NigerianPhoneNumber
 {
     private const string CountryCode = "+234";
@@ -66,7 +62,6 @@ public static partial class NigerianPhoneNumber
         return true;
     }
 
-    /// <summary>Masks the middle digits for logs and messages, e.g. <c>+234803****567</c>.</summary>
     public static string Mask(string e164) =>
         e164.Length < 10 ? "****" : string.Concat(e164.AsSpan(0, 7), "****", e164.AsSpan(e164.Length - 3));
 

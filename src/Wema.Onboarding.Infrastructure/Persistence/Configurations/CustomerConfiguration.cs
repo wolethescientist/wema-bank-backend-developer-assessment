@@ -24,7 +24,6 @@ internal sealed class CustomerConfiguration : IEntityTypeConfiguration<Customer>
         builder.HasIndex(c => c.PhoneNumber).IsUnique();
         builder.HasIndex(c => c.Email).IsUnique();
 
-        // Serves "onboarded customers, newest first" without a sort.
         builder.HasIndex(c => new { c.Status, c.OnboardedAt, c.Id }).IsDescending(false, true, false);
 
         builder.HasOne(c => c.State)

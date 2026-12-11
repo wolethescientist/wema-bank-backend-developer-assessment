@@ -7,10 +7,8 @@ using Wema.Onboarding.Domain.Otp;
 
 namespace Wema.Onboarding.Infrastructure.Persistence;
 
-/// <summary>EF Core context; also the unit of work that commits each request's changes atomically.</summary>
 public sealed class OnboardingDbContext(DbContextOptions<OnboardingDbContext> options) : DbContext(options), IUnitOfWork
 {
-    // SQL Server error numbers for unique index / unique constraint violations.
     private const int UniqueIndexViolation = 2601;
     private const int UniqueConstraintViolation = 2627;
 

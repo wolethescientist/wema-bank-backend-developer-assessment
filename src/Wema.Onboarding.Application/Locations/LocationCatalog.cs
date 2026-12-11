@@ -5,11 +5,6 @@ using Wema.Onboarding.Application.Common;
 
 namespace Wema.Onboarding.Application.Locations;
 
-/// <summary>
-/// In-memory snapshot of all states and LGAs (37 states, 774 LGAs — a few KB).
-/// Lookups are O(1) frozen dictionaries, so validating a state/LGA pair costs no database round trip.
-/// Marked immutable so the cache can hand out this one instance instead of copying it per request.
-/// </summary>
 [ImmutableObject(true)]
 public sealed class LocationCatalog
 {
@@ -36,7 +31,6 @@ public sealed class LocationCatalog
     public bool TryGetState(int stateId, out StateWithLgas state) =>
         _statesById.TryGetValue(stateId, out state!);
 
-    /// <summary>Checks that both locations exist and that the LGA belongs to the state.</summary>
     public Result<Residence> ResolveResidence(int stateId, int lgaId)
     {
         if (!_statesById.TryGetValue(stateId, out var state))

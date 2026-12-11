@@ -11,12 +11,10 @@ public sealed class AlatApiOptions
 {
     public const string SectionName = "AlatApi";
 
-    /// <summary>Gateway base URL of the ALAT tech-test API (must end with '/').</summary>
     [Required]
     [Url]
     public string BaseUrl { get; set; } = "https://wema-alatdev-apimgt.azure-api.net/alat-test/";
 
-    /// <summary>Path of the "Get Banks" operation, relative to <see cref="BaseUrl"/>.</summary>
     [Required]
     public string GetBanksPath { get; set; } = "api/Shared/GetAllBanks";
 
@@ -27,10 +25,6 @@ public sealed class AlatApiOptions
     public string? SubscriptionKey { get; set; }
 }
 
-/// <summary>
-/// Typed HttpClient for the ALAT "Get Banks" endpoint. Retries, timeouts and the circuit breaker
-/// come from the resilience pipeline configured at registration.
-/// </summary>
 internal sealed class AlatBankDirectoryClient(HttpClient httpClient, Microsoft.Extensions.Options.IOptions<AlatApiOptions> options)
     : IBankDirectoryClient
 {
@@ -97,7 +91,6 @@ internal sealed record AlatEnvelope(
 
 internal sealed record AlatBank(string? BankName, string? BankCode, string? BankLogo);
 
-/// <summary>Source-generated JSON metadata: no runtime reflection when deserialising the upstream payload.</summary>
 [JsonSourceGenerationOptions(JsonSerializerDefaults.Web)]
 [JsonSerializable(typeof(AlatEnvelope))]
 internal sealed partial class AlatJsonContext : JsonSerializerContext;

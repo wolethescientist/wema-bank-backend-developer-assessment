@@ -1,6 +1,5 @@
 namespace Wema.Onboarding.Domain.Locations;
 
-/// <summary>A Nigerian state (or the Federal Capital Territory). Reference data, seeded once.</summary>
 public sealed class State
 {
     private readonly List<Lga> _lgas = [];
@@ -23,7 +22,6 @@ public sealed class State
 
     public string Name { get; private set; } = null!;
 
-    /// <summary>Two-letter state code, e.g. <c>LA</c> for Lagos.</summary>
     public string Code { get; private set; } = null!;
 
     public IReadOnlyCollection<Lga> Lgas => _lgas;

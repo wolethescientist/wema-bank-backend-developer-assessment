@@ -13,11 +13,6 @@ public interface ILocationService
     Task<Result<IReadOnlyList<LgaResponse>>> GetLgasAsync(int stateId, CancellationToken cancellationToken);
 }
 
-/// <summary>
-/// Serves state/LGA reference data from a cached <see cref="LocationCatalog"/>.
-/// The data is static, so it is read from the database once and then kept in memory;
-/// <see cref="HybridCache"/> makes sure concurrent cache misses trigger only one database query.
-/// </summary>
 public sealed class LocationService(ILocationRepository repository, HybridCache cache) : ILocationService
 {
     internal const string CacheKey = "locations:catalog:v1";

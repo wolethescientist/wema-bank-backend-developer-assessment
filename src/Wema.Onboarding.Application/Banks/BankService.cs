@@ -43,10 +43,6 @@ public interface IBankService
     Task<Result<IReadOnlyList<BankResponse>>> GetBanksAsync(CancellationToken cancellationToken);
 }
 
-/// <summary>
-/// Exposes the upstream bank list through a cache. Failures are never cached, and concurrent
-/// cache misses share a single upstream call (stampede protection from <see cref="HybridCache"/>).
-/// </summary>
 public sealed partial class BankService(
     IBankDirectoryClient client,
     HybridCache cache,

@@ -15,10 +15,8 @@ public enum ErrorType
 /// <summary>An expected business failure. Exceptions are reserved for genuinely unexpected faults.</summary>
 public sealed record Error(string Code, string Message, ErrorType Type)
 {
-    /// <summary>Per-field messages for validation failures.</summary>
     public IReadOnlyDictionary<string, string[]>? FieldErrors { get; init; }
 
-    /// <summary>For <see cref="ErrorType.TooManyRequests"/>: how long the client should wait.</summary>
     public TimeSpan? RetryAfter { get; init; }
 
     public static Error Validation(string code, string message, string field) =>
@@ -28,7 +26,6 @@ public sealed record Error(string Code, string Message, ErrorType Type)
         };
 }
 
-/// <summary>Outcome of an operation that returns no value.</summary>
 public class Result
 {
     protected Result(Error? error) => Error = error;
@@ -49,7 +46,6 @@ public class Result
     public static implicit operator Result(Error error) => Failure(error);
 }
 
-/// <summary>Outcome of an operation that returns a <typeparamref name="T"/> on success.</summary>
 public sealed class Result<T> : Result
 {
     private readonly T? _value;

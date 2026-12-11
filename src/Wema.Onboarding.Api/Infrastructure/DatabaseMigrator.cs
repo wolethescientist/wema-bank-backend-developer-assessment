@@ -5,11 +5,6 @@ namespace Wema.Onboarding.Api.Infrastructure;
 
 internal static partial class DatabaseMigrator
 {
-    /// <summary>
-    /// Applies pending EF Core migrations (creating the database and seeding states/LGAs if needed) when
-    /// <c>Database:ApplyMigrationsOnStartup</c> is true. Convenient for local/docker runs; in production,
-    /// migrations would normally run as a separate deployment step instead.
-    /// </summary>
     public static async Task ApplyMigrationsIfEnabledAsync(this WebApplication app)
     {
         if (!app.Configuration.GetValue<bool>("Database:ApplyMigrationsOnStartup"))

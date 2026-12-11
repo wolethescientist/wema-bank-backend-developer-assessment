@@ -11,7 +11,6 @@ public interface ICustomerQueryService
     Task<Result<CustomerResponse>> GetOnboardedCustomerAsync(Guid id, CancellationToken cancellationToken);
 }
 
-/// <summary>Read side: no tracking, straight projection to response DTOs.</summary>
 public sealed class CustomerQueryService(ICustomerRepository customers) : ICustomerQueryService
 {
     public Task<PagedResponse<CustomerResponse>> GetOnboardedCustomersAsync(PageRequest page, CancellationToken cancellationToken)

@@ -11,7 +11,6 @@ namespace Wema.Onboarding.Infrastructure.Persistence.Repositories;
 
 internal sealed class CustomerRepository(OnboardingDbContext db) : ICustomerRepository
 {
-    // Projection runs in SQL: only the needed columns are read and nothing is change-tracked.
     private static readonly Expression<Func<Customer, CustomerResponse>> ToResponse = c => new CustomerResponse(
         c.Id,
         c.PhoneNumber,

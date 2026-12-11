@@ -10,13 +10,10 @@ namespace Wema.Onboarding.Application.Customers;
 
 public interface ICustomerOnboardingService
 {
-    /// <summary>Validates the details, saves a pending customer and sends an OTP to their phone.</summary>
     Task<Result<OtpDispatchResponse>> StartOnboardingAsync(OnboardCustomerRequest request, CancellationToken cancellationToken);
 
-    /// <summary>Checks the OTP and, if it is correct, completes onboarding.</summary>
     Task<Result<CustomerResponse>> VerifyOtpAsync(VerifyOtpRequest request, CancellationToken cancellationToken);
 
-    /// <summary>Sends a new OTP for a pending onboarding, subject to the resend cooldown.</summary>
     Task<Result<OtpDispatchResponse>> ResendOtpAsync(ResendOtpRequest request, CancellationToken cancellationToken);
 }
 

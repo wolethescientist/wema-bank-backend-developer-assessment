@@ -2,13 +2,8 @@ using Wema.Onboarding.Domain.Locations;
 
 namespace Wema.Onboarding.Domain.Customers;
 
-/// <summary>
-/// A customer going through (or having completed) onboarding.
-/// State changes only happen through the methods below so the lifecycle rules live in one place.
-/// </summary>
 public sealed class Customer
 {
-    // Required by EF Core for materialisation.
     private Customer()
     {
     }
@@ -30,7 +25,6 @@ public sealed class Customer
     /// <summary>Phone number in E.164 format, e.g. <c>+2348031234567</c>.</summary>
     public string PhoneNumber { get; private set; } = null!;
 
-    /// <summary>Normalised (trimmed, lower-case) email address.</summary>
     public string Email { get; private set; } = null!;
 
     public string PasswordHash { get; private set; } = null!;
@@ -51,12 +45,10 @@ public sealed class Customer
 
     public DateTimeOffset? OnboardedAt { get; private set; }
 
-    /// <summary>Optimistic concurrency token (SQL Server <c>rowversion</c>).</summary>
     public byte[] RowVersion { get; private set; } = [];
 
     public bool IsOnboarded => Status == CustomerStatus.Onboarded;
 
-    /// <summary>Starts a new onboarding. The customer stays pending until their phone number is verified.</summary>
     public static Customer Register(
         string phoneNumber,
         string email,
@@ -89,7 +81,6 @@ public sealed class Customer
         UpdatedAt = now;
     }
 
-    /// <summary>Marks onboarding as complete once the phone number has been verified.</summary>
     public void CompleteOnboarding(DateTimeOffset now)
     {
         EnsurePending();

@@ -9,7 +9,6 @@ public interface IPasswordHasher
 
 public interface IOtpGenerator
 {
-    /// <summary>Creates a numeric code of the given length from a cryptographically secure source.</summary>
     string Generate(int length);
 }
 
@@ -19,13 +18,12 @@ public interface IOtpHasher
     byte[] Hash(string code);
 }
 
-/// <summary>Delivers an OTP to a phone. Swappable for a real SMS provider (strategy pattern).</summary>
+/// <summary>Swap this registration for a real SMS provider.</summary>
 public interface IOtpSender
 {
     Task SendAsync(string phoneNumber, string code, TimeSpan validFor, CancellationToken cancellationToken);
 }
 
-/// <summary>Client for the upstream ALAT bank directory.</summary>
 public interface IBankDirectoryClient
 {
     /// <exception cref="BankDirectoryUnavailableException">The upstream API failed or returned an error.</exception>

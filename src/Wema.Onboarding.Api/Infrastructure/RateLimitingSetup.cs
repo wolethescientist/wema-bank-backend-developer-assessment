@@ -23,10 +23,6 @@ public sealed class RateLimitingOptions
     public int GlobalPermitsPerMinute { get; set; } = 300;
 }
 
-/// <summary>
-/// Per-IP rate limiting with the built-in middleware: a strict policy on OTP endpoints (limits SMS cost and
-/// OTP guessing) plus a generous global limit. Behind a proxy, configure forwarded headers so the real client IP is used.
-/// </summary>
 internal static class RateLimitingSetup
 {
     public const string OtpPolicy = "otp";

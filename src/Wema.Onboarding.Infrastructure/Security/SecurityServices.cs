@@ -27,7 +27,6 @@ internal sealed class RandomOtpGenerator : IOtpGenerator
 {
     private const string Digits = "0123456789";
 
-    /// <summary>Uniformly random digits from the OS CSPRNG (not <see cref="Random"/>).</summary>
     public string Generate(int length)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(length, 4);

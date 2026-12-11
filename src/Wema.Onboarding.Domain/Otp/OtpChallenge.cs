@@ -66,7 +66,6 @@ public sealed class OtpChallenge
 
     public bool IsExpired(DateTimeOffset now) => now >= ExpiresAt;
 
-    /// <summary>Checks a candidate code (already hashed with the same key) against this challenge.</summary>
     public OtpVerificationResult Verify(ReadOnlySpan<byte> candidateHash, DateTimeOffset now)
     {
         switch (Status)
@@ -101,7 +100,6 @@ public sealed class OtpChallenge
         return OtpVerificationResult.Verified;
     }
 
-    /// <summary>Retires this challenge because a newer OTP has been sent.</summary>
     public void Supersede()
     {
         if (Status == OtpChallengeStatus.Active)

@@ -1,6 +1,5 @@
 namespace Wema.Onboarding.Application.Common;
 
-/// <summary>One page of a larger result set.</summary>
 public sealed record PagedResponse<T>(IReadOnlyList<T> Items, int Page, int PageSize, int TotalCount)
 {
     public int TotalPages => PageSize == 0 ? 0 : (int)Math.Ceiling(TotalCount / (double)PageSize);
@@ -10,7 +9,6 @@ public sealed record PagedResponse<T>(IReadOnlyList<T> Items, int Page, int Page
     public bool HasPreviousPage => Page > 1;
 }
 
-/// <summary>Paging parameters with safe bounds, so no request can load an unbounded result set.</summary>
 public sealed record PageRequest
 {
     public const int DefaultPageSize = 20;
@@ -24,6 +22,5 @@ public sealed record PageRequest
     /// <example>20</example>
     public int PageSize { get; init; } = DefaultPageSize;
 
-    /// <summary>Rows to skip for this page.</summary>
     public int Offset() => (Page - 1) * PageSize;
 }

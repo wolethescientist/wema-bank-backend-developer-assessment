@@ -8,14 +8,9 @@ using Microsoft.AspNetCore.Mvc.ModelBinding;
 
 namespace Wema.Onboarding.Api.Infrastructure;
 
-/// <summary>
-/// Runs the registered FluentValidation validator for each action argument before the action executes,
-/// and short-circuits with a 400 <see cref="ValidationProblemDetails"/> if any rule fails.
-/// </summary>
 internal sealed class FluentValidationFilter(IServiceProvider services, ProblemDetailsFactory problemDetailsFactory)
     : IAsyncActionFilter
 {
-    // Avoids rebuilding the closed generic type on every request.
     private static readonly ConcurrentDictionary<Type, Type> ValidatorTypes = new();
 
     public async Task OnActionExecutionAsync(ActionExecutingContext context, ActionExecutionDelegate next)

@@ -39,7 +39,6 @@ public static class DependencyInjection
 
     private static void AddPersistence(IServiceCollection services)
     {
-        // Pooled contexts are reset and reused instead of being allocated per request.
         // The connection string is read when the first context is built, so tests can override configuration.
         services.AddDbContextPool<OnboardingDbContext>((sp, options) =>
         {
@@ -85,7 +84,6 @@ public static class DependencyInjection
             .ValidateDataAnnotations()
             .ValidateOnStart();
 
-        // IHttpClientFactory pools and recycles handlers, avoiding socket exhaustion and stale DNS.
         services.AddHttpClient<IBankDirectoryClient, AlatBankDirectoryClient>((sp, client) =>
             {
                 var options = sp.GetRequiredService<IOptions<AlatApiOptions>>().Value;
@@ -100,7 +98,6 @@ public static class DependencyInjection
             {
                 AutomaticDecompression = DecompressionMethods.All,
             })
-            // Retries with jittered backoff, per-attempt and total timeouts, and a circuit breaker.
             .AddStandardResilienceHandler(options =>
             {
                 options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(10);

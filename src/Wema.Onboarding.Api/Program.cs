@@ -48,7 +48,6 @@ builder.Services
             Link = "https://tools.ietf.org/html/rfc9110#section-15.6.4",
         };
 
-        // Malformed JSON / unbindable values: same shape and "code" as FluentValidation failures.
         options.InvalidModelStateResponseFactory = context =>
         {
             var factory = context.HttpContext.RequestServices.GetRequiredService<ProblemDetailsFactory>();
@@ -86,7 +85,6 @@ app.UseRateLimiter();
 
 app.MapControllers();
 
-// Liveness: the process is up. Readiness: it can reach the database.
 app.MapHealthChecks("/health/live", new HealthCheckOptions { Predicate = _ => false }).DisableRateLimiting();
 app.MapHealthChecks("/health/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains("ready") }).DisableRateLimiting();
 

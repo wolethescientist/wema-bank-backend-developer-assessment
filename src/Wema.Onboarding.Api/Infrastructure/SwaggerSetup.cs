@@ -21,7 +21,6 @@ internal static class SwaggerSetup
                     "Errors use RFC 9457 problem details; the `code` field identifies the exact failure.",
             });
 
-            // XML comments from the API and Application assemblies (controllers, DTOs, examples).
             foreach (var xml in Directory.EnumerateFiles(AppContext.BaseDirectory, "Wema.Onboarding.*.xml"))
             {
                 options.IncludeXmlComments(xml, includeControllerXmlComments: true);
@@ -45,7 +44,6 @@ internal static class SwaggerSetup
             options.DisplayRequestDuration();
         });
 
-        // The root URL takes reviewers straight to the docs.
         app.MapGet("/", () => Results.Redirect("/swagger")).ExcludeFromDescription();
         return app;
     }

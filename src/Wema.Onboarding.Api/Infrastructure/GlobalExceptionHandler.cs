@@ -3,10 +3,6 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace Wema.Onboarding.Api.Infrastructure;
 
-/// <summary>
-/// Last line of defence: turns unhandled exceptions into RFC 9457 problem details without leaking
-/// internals (stack traces, SQL, etc.) to the client. Expected failures never get here; they are Results.
-/// </summary>
 internal sealed partial class GlobalExceptionHandler(
     IProblemDetailsService problemDetailsService,
     ILogger<GlobalExceptionHandler> logger) : IExceptionHandler
