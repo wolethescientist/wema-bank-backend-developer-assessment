@@ -28,7 +28,7 @@ public sealed class CustomersController(
     /// <response code="429">An OTP was sent too recently, or too many requests from this client.</response>
     [HttpPost("onboarding")]
     [EnableRateLimiting(RateLimitingSetup.OtpPolicy)]
-    [ProducesResponseType<OtpDispatchResponse>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<OtpDispatchResponse>(StatusCodes.Status202Accepted, "application/json")]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests, "application/problem+json")]
@@ -49,7 +49,7 @@ public sealed class CustomersController(
     /// <response code="409">Onboarding was already completed, or a concurrent request changed it.</response>
     [HttpPost("onboarding/verify-otp")]
     [EnableRateLimiting(RateLimitingSetup.OtpPolicy)]
-    [ProducesResponseType<CustomerResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<CustomerResponse>(StatusCodes.Status200OK, "application/json")]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
@@ -67,7 +67,7 @@ public sealed class CustomersController(
     /// <response code="429">The resend cooldown has not elapsed (see the <c>Retry-After</c> header).</response>
     [HttpPost("onboarding/resend-otp")]
     [EnableRateLimiting(RateLimitingSetup.OtpPolicy)]
-    [ProducesResponseType<OtpDispatchResponse>(StatusCodes.Status202Accepted)]
+    [ProducesResponseType<OtpDispatchResponse>(StatusCodes.Status202Accepted, "application/json")]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
@@ -83,7 +83,7 @@ public sealed class CustomersController(
     /// <response code="200">A page of onboarded customers.</response>
     /// <response code="400">Invalid paging parameters.</response>
     [HttpGet]
-    [ProducesResponseType<PagedResponse<CustomerResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<PagedResponse<CustomerResponse>>(StatusCodes.Status200OK, "application/json")]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     public async Task<ActionResult<PagedResponse<CustomerResponse>>> GetOnboardedCustomers(
         [FromQuery] PageRequest paging,
@@ -94,7 +94,7 @@ public sealed class CustomersController(
     /// <response code="200">The customer.</response>
     /// <response code="404">No onboarded customer has this id.</response>
     [HttpGet("{id:guid}")]
-    [ProducesResponseType<CustomerResponse>(StatusCodes.Status200OK)]
+    [ProducesResponseType<CustomerResponse>(StatusCodes.Status200OK, "application/json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
     public async Task<IActionResult> GetOnboardedCustomer(Guid id, CancellationToken cancellationToken)
     {

@@ -17,7 +17,7 @@ public sealed class BanksController(IBankService banks) : ApiControllerBase
     /// <response code="503">The ALAT directory is unavailable and nothing is cached.</response>
     [HttpGet]
     [ResponseCache(Duration = 300, Location = ResponseCacheLocation.Any)]
-    [ProducesResponseType<IReadOnlyList<BankResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<IReadOnlyList<BankResponse>>(StatusCodes.Status200OK, "application/json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status503ServiceUnavailable, "application/problem+json")]
     public async Task<IActionResult> GetBanks(CancellationToken cancellationToken)
     {

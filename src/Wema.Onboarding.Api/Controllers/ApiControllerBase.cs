@@ -8,7 +8,6 @@ namespace Wema.Onboarding.Api.Controllers;
 
 /// <summary>Shared behaviour: maps application <see cref="Error"/>s to RFC 9457 problem details.</summary>
 [ApiController]
-[Produces("application/json")]
 public abstract class ApiControllerBase : ControllerBase
 {
     protected ObjectResult Problem(Error error)

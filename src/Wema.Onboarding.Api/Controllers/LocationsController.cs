@@ -14,7 +14,7 @@ public sealed class LocationsController(ILocationService locations) : ApiControl
     /// <response code="200">All states, alphabetically.</response>
     [HttpGet]
     [ResponseCache(Duration = OneDayInSeconds, Location = ResponseCacheLocation.Any)]
-    [ProducesResponseType<IReadOnlyList<StateResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<IReadOnlyList<StateResponse>>(StatusCodes.Status200OK, "application/json")]
     public async Task<ActionResult<IReadOnlyList<StateResponse>>> GetStates(CancellationToken cancellationToken) =>
         Ok(await locations.GetStatesAsync(cancellationToken));
 
@@ -25,7 +25,7 @@ public sealed class LocationsController(ILocationService locations) : ApiControl
     /// <response code="404">No state has this id.</response>
     [HttpGet("{stateId:int}/lgas")]
     [ResponseCache(Duration = OneDayInSeconds, Location = ResponseCacheLocation.Any)]
-    [ProducesResponseType<IReadOnlyList<LgaResponse>>(StatusCodes.Status200OK)]
+    [ProducesResponseType<IReadOnlyList<LgaResponse>>(StatusCodes.Status200OK, "application/json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
     public async Task<IActionResult> GetLgas(int stateId, CancellationToken cancellationToken)
     {
