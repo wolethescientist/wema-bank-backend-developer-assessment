@@ -67,7 +67,7 @@ public sealed partial class BankService(
 
     internal static readonly TimeSpan RetryAfterFailure = TimeSpan.FromMinutes(1);
 
-    private static readonly HybridCacheEntryOptions FallbackCacheOptions = new()
+    private readonly HybridCacheEntryOptions _fallbackCacheOptions = new()
     {
         Expiration = RetryAfterFailure,
         LocalCacheExpiration = RetryAfterFailure,
@@ -108,7 +108,7 @@ public sealed partial class BankService(
             // ALAT is down, but we have an earlier list. Return that and hold on to it for a minute,
             // so callers don't all wait for ALAT to fail again. After that minute we ask ALAT again.
             LogServingLastKnownList(logger, ex);
-            await cache.SetAsync(CacheKey, stale, FallbackCacheOptions, cancellationToken: cancellationToken);
+            await cache.SetAsync(CacheKey, stale, _fallbackCacheOptions, cancellationToken: cancellationToken);
             return Result<IReadOnlyList<BankResponse>>.Success(stale.Banks);
         }
     }
