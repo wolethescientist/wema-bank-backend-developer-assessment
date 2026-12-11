@@ -1,0 +1,37 @@
+## .NET build output
+bin/
+obj/
+[Oo]ut/
+publish/
+artifacts/
+*.user
+*.suo
+*.userprefs
+
+## Test results / coverage
+TestResults/
+coverage/
+*.coverage
+*.coveragexml
+coverage*.json
+coverage*.xml
+
+## IDEs
+.vs/
+.idea/
+*.swp
+.vscode/*
+!.vscode/extensions.json
+
+## OS
+.DS_Store
+Thumbs.db
+
+## Secrets / local configuration — never commit these
+.env
+*.env.local
+appsettings.*.local.json
+secrets.json
+
+## Assessment brief (not part of the solution)
+Wema_Bank_Backend_Developer_Assessment*.pdf

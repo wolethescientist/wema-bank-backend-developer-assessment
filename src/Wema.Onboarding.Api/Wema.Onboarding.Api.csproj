@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <PropertyGroup>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- Public types without XML docs are fine; Swagger only uses the ones we write. -->
+    <NoWarn>$(NoWarn);CS1591</NoWarn>
+    <UserSecretsId>wema-onboarding-api-7f3c2a1e</UserSecretsId>
+    <InvariantGlobalization>false</InvariantGlobalization>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Wema.Onboarding.Application\Wema.Onboarding.Application.csproj" />
+    <ProjectReference Include="..\Wema.Onboarding.Infrastructure\Wema.Onboarding.Infrastructure.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Swashbuckle.AspNetCore" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Wema.Onboarding.UnitTests" />
+    <InternalsVisibleTo Include="Wema.Onboarding.IntegrationTests" />
+  </ItemGroup>
+</Project>
