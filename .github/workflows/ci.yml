@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+          cache: true
+          cache-dependency-path: "**/*.csproj"
+
+      - name: Restore
+        run: dotnet restore Wema.Onboarding.sln
+
+      - name: Build (warnings are errors)
+        run: dotnet build Wema.Onboarding.sln --configuration Release --no-restore
+
+      - name: Unit tests
+        run: dotnet test --project tests/Wema.Onboarding.UnitTests --configuration Release --no-build --coverage --coverage-output-format cobertura
+
+      # Uses Docker (preinstalled on GitHub runners) to start a real SQL Server via Testcontainers.
+      - name: Integration tests
+        run: dotnet test --project tests/Wema.Onboarding.IntegrationTests --configuration Release --no-build
+
+      - name: Check the EF model has no pending migration
+        run: |
+          dotnet tool restore
+          dotnet ef migrations has-pending-model-changes \
+            --project src/Wema.Onboarding.Infrastructure \
+            --startup-project src/Wema.Onboarding.Api \
+            --configuration Release --no-build
+
+  docker-image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build container image
+        run: docker build --tag wema-onboarding-api:ci .

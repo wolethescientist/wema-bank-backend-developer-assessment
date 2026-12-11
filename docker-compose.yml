@@ -1,0 +1,44 @@
+# One-command local environment: SQL Server + the API.
+#   cp .env.example .env    # then set MSSQL_SA_PASSWORD
+#   docker compose up --build
+# Swagger UI: http://localhost:8080/swagger
+
+name: wema-onboarding
+
+services:
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2022-latest
+    # SQL Server only ships x64 images; Docker Desktop emulates it on Apple Silicon.
+    platform: linux/amd64
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: ${MSSQL_SA_PASSWORD:?Set MSSQL_SA_PASSWORD in .env (copy .env.example)}
+    ports:
+      - "${SQL_PORT:-1433}:1433"
+    volumes:
+      - sqldata:/var/opt/mssql
+    healthcheck:
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -Q 'SELECT 1' -b -o /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+
+  api:
+    build: .
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+    environment:
+      # Development enables Swagger, auto-migration and returning the OTP in responses for easy review.
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__OnboardingDb: "Server=sqlserver,1433;Database=WemaOnboarding;User Id=sa;Password=${MSSQL_SA_PASSWORD};TrustServerCertificate=true;Encrypt=true"
+      Otp__HashingKey: ${OTP_HASHING_KEY:-}
+      AlatApi__SubscriptionKey: ${ALAT_SUBSCRIPTION_KEY:-}
+    ports:
+      - "${API_PORT:-8080}:8080"
+    restart: unless-stopped
+
+volumes:
+  sqldata:
