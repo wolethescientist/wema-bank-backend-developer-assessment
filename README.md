@@ -2,13 +2,15 @@
 
 [![CI](https://github.com/wolethescientist/wema-bank-backend-developer-assessment/actions/workflows/ci.yml/badge.svg)](https://github.com/wolethescientist/wema-bank-backend-developer-assessment/actions/workflows/ci.yml)
 
-An ASP.NET Core service that onboards customers with OTP verification of their phone number, lists the customers who have finished onboarding, and returns the bank list from the ALAT tech-test API. Data lives in SQL Server through Entity Framework Core, and every endpoint is documented in Swagger.
+This is my solution to the Wema Bank backend assessment. It's an ASP.NET Core service with three jobs: onboard a customer once they've proved they own their phone number with an OTP, list the customers who have finished onboarding, and pass through the bank list from the ALAT tech-test API. Data lives in SQL Server through Entity Framework Core, and every endpoint is documented in Swagger.
+
+If you just want to see it working, the quick start below gets you to Swagger with one command, and the walkthrough after it takes a customer from sign-up to the customer list. The second half of this README explains how the code is organised and why I made the choices I did, and it ends with the assumptions I had to make where the brief left room for interpretation.
 
 Contents: [quick start](#quick-start-with-docker) · [endpoints](#endpoints) · [walkthrough](#walkthrough-onboard-a-customer) · [prerequisites](#prerequisites) · [running without Docker](#running-the-api-without-docker) · [configuration](#configuration) · [database and migrations](#database-and-migrations) · [tests](#running-the-tests) · [architecture](#architecture) · [design decisions](#design-decisions) · [assumptions](#assumptions)
 
 ## Quick start with Docker
 
-You need Docker Desktop, or Docker Engine with Compose v2.
+All you need is Docker Desktop (or Docker Engine with Compose v2). Copy the example environment file, give SQL Server a password, and start everything:
 
 ```bash
 cp .env.example .env
@@ -18,22 +20,22 @@ docker compose up --build
 
 Then open http://localhost:8080/swagger.
 
-Compose starts SQL Server 2022 and the API. The API waits for the database, applies the EF Core migrations (which create the schema and seed the 36 states, the FCT and 774 LGAs) and runs in the `Development` environment. In that environment Swagger is on and the onboarding response includes the OTP, so you can test the whole flow without an SMS provider.
+Compose starts SQL Server 2022 and the API. The API waits until the database is healthy, applies the EF Core migrations (which create the schema and seed the 36 states, the FCT and 774 LGAs), and runs in the `Development` environment. I chose Development for compose because it turns Swagger on and includes the OTP in the onboarding response, which means you can test the whole flow without a real SMS provider.
 
-The first build downloads the .NET SDK and runtime images and every NuGet package, so it can take a few minutes on a slow connection. After that, a rebuild after a code change takes under 10 seconds.
+The first build has to download the .NET SDK and runtime images and every NuGet package, so give it a few minutes on a slow connection. After that, rebuilding after a code change takes under 10 seconds.
 
-SQL Server only publishes x64 images. On Apple Silicon, Docker Desktop runs it under emulation (`platform: linux/amd64` is already set), and the database takes 15 to 30 seconds to start.
+If you're on Apple Silicon, it's worth knowing that SQL Server only publishes x64 images. Docker Desktop runs it under emulation (`platform: linux/amd64` is already set in the compose file), so the database takes 15 to 30 seconds to start.
 
-To stop everything, run `docker compose down`. Add `-v` to delete the database volume as well.
+When you're done, `docker compose down` stops everything. Add `-v` if you also want to delete the database volume.
 
-If something goes wrong:
-- `all predefined address pools have been fully subnetted` means Docker has run out of network ranges because of old networks from other projects. `docker network prune` removes the networks no container is using.
-- If port 1433 or 8080 is taken, set `SQL_PORT` or `API_PORT` in `.env`.
-- If the `api` container exits at start-up, check `docker compose logs api`. The usual cause is a wrong `MSSQL_SA_PASSWORD`, or one that contains `;`.
+A few things that can go wrong:
+- `all predefined address pools have been fully subnetted` means Docker has run out of network ranges, usually because of old networks left behind by other projects. `docker network prune` clears the ones no container is using.
+- If port 1433 or 8080 is already taken on your machine, set `SQL_PORT` or `API_PORT` in `.env`.
+- If the `api` container exits at start-up, `docker compose logs api` will tell you why. Nine times out of ten it's a wrong `MSSQL_SA_PASSWORD`, or one that contains `;`.
 
 ## Endpoints
 
-All routes are under `/api/v1`. Errors use the [RFC 9457 problem details format](#error-format).
+Everything lives under `/api/v1`, and every error comes back in the same [RFC 9457 problem details format](#error-format), so a client only has to handle one error shape.
 
 | Method | Route | What it does |
 |---|---|---|
@@ -47,9 +49,11 @@ All routes are under `/api/v1`. Errors use the [RFC 9457 problem details format]
 | `GET` | `/api/v1/banks` | Banks from the ALAT GetBanks endpoint, cached. |
 | `GET` | `/health/live`, `/health/ready` | Liveness, and readiness including a database check. |
 
+The states and LGAs endpoints aren't in the brief, but onboarding takes a `stateId` and an `lgaId`, and without them a client would have no way of knowing which IDs to send.
+
 ## Walkthrough: onboard a customer
 
-Use Swagger, or curl:
+Swagger is the easiest way to try this, but here is the same flow with curl so you can see each step:
 
 ```bash
 # 1. Pick a state and an LGA (Lagos = 25, Ikeja = 516)
@@ -77,12 +81,14 @@ curl "http://localhost:8080/api/v1/customers?page=1&pageSize=20"
 curl http://localhost:8080/api/v1/banks
 ```
 
-Some error cases to try:
+Between steps 2 and 3 the customer exists, but only as pending, so they won't show up in the customer list until the OTP has been verified.
+
+The error cases are where most of the rules live, so they're worth poking at too:
 - `stateId: 1` (Abia) with `lgaId: 516` (Ikeja) returns 400 `location.lga_not_in_state`.
-- Onboarding a phone number that is already verified returns 409.
-- A wrong OTP returns 400 `otp.invalid` with the number of attempts left. After five wrong attempts the OTP is locked.
+- Onboarding a phone number that has already been verified returns 409.
+- A wrong OTP returns 400 `otp.invalid` and tells you how many attempts are left. After five wrong attempts the OTP is locked.
 - Calling `resend-otp` again within 60 seconds returns 429 with a `Retry-After` header.
-- Verifying with the right OTP but a different or older `verificationToken` returns 400 `otp.verification_token_mismatch`.
+- Verifying with the right OTP but a different or older `verificationToken` returns 400 `otp.verification_token_mismatch`. The [design decisions](#onboarding-and-the-otp) explain why that token exists.
 
 ## Prerequisites
 
@@ -90,13 +96,13 @@ Some error cases to try:
 |---|---|---|
 | [.NET SDK](https://dotnet.microsoft.com/download/dotnet/10.0) | 10.0 (LTS) | building, running and testing |
 | [Docker](https://www.docker.com/products/docker-desktop/) | any recent version | SQL Server, the compose setup and the integration tests |
-| SQL Server | 2019 or later | only if you use your own instance instead of Docker |
+| SQL Server | 2019 or later | only if you'd rather use your own instance than Docker |
 
-A newer SDK such as .NET 11 can build the code, but running the API and the tests needs the .NET 10 runtime, which comes with the .NET 10 SDK. On macOS: `brew install --cask dotnet-sdk@10`.
+I targeted .NET 10 because it's the current long-term support release. A newer SDK such as .NET 11 will build the code, but running the API and the tests still needs the .NET 10 runtime, which comes with the .NET 10 SDK. On macOS that's `brew install --cask dotnet-sdk@10`.
 
 ## Running the API without Docker
 
-You can run the API with `dotnet run` against SQL Server in Docker or your own instance.
+If you'd rather run the API straight from the source with `dotnet run`, you still need a SQL Server somewhere. The simplest option is to start only the database container from compose:
 
 ```bash
 # 1. Start only SQL Server (uses MSSQL_SA_PASSWORD from .env)
@@ -114,7 +120,7 @@ Swagger is then at http://localhost:5080/swagger.
 
 ## Configuration
 
-Settings are read from `appsettings.json`, then `appsettings.{Environment}.json`, then user-secrets (Development only), then environment variables, and later sources win. Environment variables use `__` for nesting, e.g. `ConnectionStrings__OnboardingDb`. The repository contains no secrets, and `.env` is git-ignored.
+Settings follow the usual ASP.NET Core order: `appsettings.json`, then `appsettings.{Environment}.json`, then user-secrets (Development only), then environment variables, with later sources winning. Environment variables use `__` for nesting, e.g. `ConnectionStrings__OnboardingDb`. Nothing secret is committed to the repository, and `.env` is git-ignored.
 
 | Setting | Default | Notes |
 |---|---|---|
@@ -130,20 +136,20 @@ Settings are read from `appsettings.json`, then `appsettings.{Environment}.json`
 | `BankDirectory:CacheDuration` | `01:00:00` | How long the bank list is cached. |
 | `RateLimiting:OtpPermitLimit` / `OtpWindow` / `GlobalPermitsPerMinute` | `10` / `00:01:00` / `300` | Rate limits per client IP. |
 
-Every option is validated at start-up, so a bad value stops the app with a clear message instead of failing on the first request.
+Every option is validated when the app starts. A typo in a setting stops the app straight away with a message saying what's wrong, which I find much easier to deal with than a failure on the first request that happens to use it.
 
 ## Database and migrations
 
-The schema is managed with EF Core migrations in `src/Wema.Onboarding.Infrastructure/Persistence/Migrations`. The initial migration creates the tables and seeds the reference data.
+The schema is managed with EF Core migrations in `src/Wema.Onboarding.Infrastructure/Persistence/Migrations`. The first migration creates the tables and seeds the states and LGAs. The second adds the verification token column described under [design decisions](#onboarding-and-the-otp).
 
 | Table | Contents |
 |---|---|
 | `States` | The 36 states and the FCT, with fixed IDs |
 | `Lgas` | The 774 LGAs, each linked to a state |
 | `Customers` | Customers, with unique phone and email, status, PBKDF2 password hash and `rowversion` |
-| `OtpChallenges` | Issued OTPs: a keyed hash of the code, expiry, attempts, status and `rowversion` |
+| `OtpChallenges` | Issued OTPs: keyed hashes of the code and the verification token, expiry, attempts, status and `rowversion` |
 
-In Development and in Docker Compose, migrations run automatically at start-up. When `Database:ApplyMigrationsOnStartup` is `false`, apply them by hand:
+In Development and under Docker Compose the migrations run by themselves at start-up, so most of the time you won't need to think about them. If you've turned `Database:ApplyMigrationsOnStartup` off, apply them by hand:
 
 ```bash
 dotnet tool restore   # installs the pinned dotnet-ef from dotnet-tools.json
@@ -160,6 +166,8 @@ dotnet ef migrations script --idempotent --output migrate.sql \
 
 ## Running the tests
 
+There are two test projects. The unit tests need nothing but the SDK. The integration tests need Docker running, because they start their own throwaway SQL Server.
+
 ```bash
 # Unit tests: no external dependencies, run in under a second (141 tests)
 dotnet test --project tests/Wema.Onboarding.UnitTests
@@ -171,22 +179,13 @@ dotnet test --project tests/Wema.Onboarding.IntegrationTests
 dotnet test --coverage
 ```
 
-The tests use xUnit v3 on Microsoft.Testing.Platform (set in `global.json`), with NSubstitute and Shouldly.
+Both use xUnit v3 on Microsoft.Testing.Platform (set in `global.json`), with NSubstitute for fakes and Shouldly for assertions.
 
-The unit tests cover the business rules:
-- the LGA must belong to the selected state;
-- onboarding only completes after the OTP is verified, including expiry, lock-out after too many attempts, single use, the resend cooldown and replaced codes;
-- duplicate phone numbers and emails are rejected, and abandoned registrations are cleaned up;
-- concurrency conflicts;
-- phone number parsing and every validator;
-- caching: one upstream call for many requests, and failures that are not cached;
-- the ALAT client against the real response shape;
-- OTP hashing, OTP generation and password hashing;
-- the 774-LGA seed data.
+The unit tests are where the business rules are proved. They check that an LGA must belong to the selected state, and that onboarding only completes after a correct OTP. Around that rule they cover expiry, the lock-out after too many attempts, single use, the resend cooldown, replaced codes and the verification token. They also cover duplicate phone numbers and emails, abandoned registrations, concurrency conflicts, phone number parsing and every validator. On the infrastructure side they test the bank list caching (one upstream call for many requests, and failures never cached), the ALAT client against the real response shape, the hashing and random generation used for OTPs and passwords, and the 774-LGA seed data.
 
-The integration tests run the real API in memory against a real SQL Server. They go through the whole onboarding flow and the error responses, check the health endpoints, and confirm that the database itself rejects an LGA from the wrong state and a duplicate phone number.
+The integration tests run the real API in memory against a real SQL Server. They go through the whole onboarding flow and the main error responses, check the health endpoints, and confirm that the database itself rejects an LGA from the wrong state and a duplicate phone number, even when the application code is bypassed.
 
-GitHub Actions ([`ci.yml`](.github/workflows/ci.yml)) runs on every push. It builds with warnings treated as errors, runs both test suites, checks that the EF model has no changes missing a migration, and builds the Docker image.
+GitHub Actions ([`ci.yml`](.github/workflows/ci.yml)) runs all of this on every push. It builds with warnings treated as errors, runs both test suites, checks that no model change is missing a migration, and builds the Docker image.
 
 ## Architecture
 
@@ -201,7 +200,9 @@ tests/
   Wema.Onboarding.IntegrationTests
 ```
 
-The layout follows clean architecture. Dependencies point inwards, and `Domain` and `Application` know nothing about EF Core, HTTP or SQL Server.
+The solution follows clean architecture, which in practice means dependencies only point inwards. `Domain` holds the rules about customers and OTPs and depends on nothing. `Application` holds the use cases and only talks to the outside world through interfaces, so it knows nothing about EF Core, HTTP or SQL Server. `Infrastructure` implements those interfaces, and `Api` wires everything together. The payoff is that the onboarding logic can be unit tested without a database, and swapping something like the SMS sender touches one class.
+
+These are the patterns I used and what each one buys:
 
 | Pattern | Where | Why |
 |---|---|---|
@@ -218,60 +219,56 @@ The layout follows clean architecture. Dependencies point inwards, and `Domain` 
 
 ### Onboarding and the OTP
 
-The brief says the OTP must be verified before onboarding counts as successful. Step 1 therefore saves the customer as `PendingVerification`, and only a correct OTP in step 2 sets `Onboarded`. The customer list only returns `Onboarded` customers.
+The brief says the OTP must be verified before onboarding counts as successful, so I split onboarding into two steps. Step 1 saves the customer as `PendingVerification` and sends the code, and only a correct OTP in step 2 moves them to `Onboarded`. The customer list only ever returns `Onboarded` customers, which keeps half-finished sign-ups out of it.
 
-The OTP handling:
+Most of the OTP work went into handling the code safely:
 - Codes come from the operating system's secure random number generator (`RandomNumberGenerator`).
-- The database stores an HMAC-SHA256 hash of the code, keyed with a server secret. A plain hash would be useless here: a 6-digit code has only a million possible values, so anyone with the database could reverse it instantly.
-- Codes are compared in constant time.
-- A code expires after 5 minutes, works once, and locks after 5 wrong attempts. Sending a new code cancels the previous one.
-- Each OTP comes with a random verification token that only the requester receives. Step 2 and resends must send it back, and a newer OTP makes the old token stop working. Without it, someone could re-submit step 1 with a victim's phone number and their own email and password; the victim would then receive the new code and, by entering it, confirm the other person's details.
-- Resends wait 60 seconds, and the OTP endpoints have a per-IP rate limit, which limits both SMS cost and guessing.
-- `rowversion` columns stop parallel guesses from getting past the attempt limit. Unique indexes turn two simultaneous registrations of the same phone into a 409 instead of a 500.
-- The brief allows the SMS to be mocked, so `LoggingOtpSender` writes it to the log: `[MOCK SMS] To +234803****567: Your Wema Bank onboarding code is …`.
+- The database never stores the code itself, only an HMAC-SHA256 hash keyed with a server secret. A plain hash wouldn't be enough: there are only a million six-digit codes, so anyone holding the database could work out every code in moments. Without the key, the stored hashes are useless.
+- Codes are compared in constant time, so response timing gives nothing away.
+- A code expires after 5 minutes, works once, and locks after 5 wrong attempts. Sending a new code cancels the old one.
+- Resends wait 60 seconds, and the OTP endpoints are rate limited per IP. Together these keep SMS costs down and make guessing impractical.
+- `rowversion` columns stop parallel guesses from slipping past the attempt limit, and unique indexes turn two simultaneous registrations of the same phone into a 409 rather than a 500.
+- The brief allows the SMS to be mocked, so `LoggingOtpSender` writes it to the log instead: `[MOCK SMS] To +234803****567: Your Wema Bank onboarding code is …`.
+
+The verification token needs a little more explanation. If someone starts onboarding and then tries again, the second submission replaces the pending details. That's useful when a customer abandons a sign-up halfway, but it also means a stranger could re-submit step 1 with your phone number and their own email and password. A fresh code would then arrive on your phone, and if you entered it, you'd be confirming their details. To prevent that, every OTP comes with a random verification token that only the person who requested it receives. Step 2 and resends have to send it back, and a newer OTP makes the old token stop working. The stranger gets a token but never sees the code, and you have the code but your old token no longer matches, so neither of you can confirm the stranger's details. A wrong token doesn't use up any of the five attempts.
 
 ### The LGA must belong to the state
 
-The API checks the rule against an in-memory list of states and LGAs, loaded from the database once and then cached, so the check needs no database call. The error names both places, e.g. `'Ikeja' is not an LGA in Abia State.`
+The API checks this rule against an in-memory list of states and LGAs that's loaded from the database once and then cached, so checking it costs no database call. When it fails, the message names both places, e.g. `'Ikeja' is not an LGA in Abia State.`, which is much more useful to a client than a bare "invalid LGA".
 
-The database enforces the rule too. `Customers` has a composite foreign key `(LgaId, StateId) → Lgas(Id, StateId)`, so a customer with an LGA from another state cannot be stored, even by a bug or a manual insert. An integration test checks this.
+I didn't want the rule to depend on the application code alone, so the database enforces it too. `Customers` has a composite foreign key `(LgaId, StateId) → Lgas(Id, StateId)`, which means a customer with an LGA from another state simply can't be stored, whether through a bug or a manual insert. One of the integration tests tries exactly that and checks the database refuses.
 
 ### Banks from ALAT
 
 The service calls `GET https://wema-alatdev-apimgt.azure-api.net/alat-test/api/Shared/GetAllBanks` through a typed `HttpClient` with the standard resilience handler: retries with jitter, a 10-second timeout per attempt, 30 seconds in total, and a circuit breaker.
 
-The JSON is read straight from the network stream with source-generated `System.Text.Json` and mapped to our own `BankResponse`, so a change in the upstream format does not reach our clients.
+The JSON is read straight from the network stream with source-generated `System.Text.Json` and mapped to our own `BankResponse`, so if ALAT changes its response format, our clients don't notice.
 
-The upstream call takes about a second, so the list is cached for an hour with `HybridCache` and later requests take a few milliseconds. When many requests miss the cache at once, they share a single upstream call. Failures are not cached. If ALAT is down and nothing is cached, the endpoint returns 503.
+The upstream call takes about a second and the bank list rarely changes, so I cache it for an hour with `HybridCache`, and repeat requests come back in a few milliseconds. If many requests miss the cache at the same moment, they share a single upstream call rather than all hitting ALAT at once. Failures are never cached, and if ALAT is down with nothing in the cache, the endpoint returns a clean 503.
 
 ### Efficiency and memory
 
-In the database:
-- `DbContext` instances are pooled (`AddDbContextPool`).
-- Read queries use `AsNoTracking` and select only the columns the response needs.
-- Every lookup has an index: phone, email, (customer, created) for the latest OTP, and (status, onboarded-at) for the customer list.
-- IDs are sequential GUIDs, which keeps the clustered index from fragmenting.
-- The customer list is paginated (100 per page at most), so a large customer table cannot produce a huge response.
+The brief asked for an efficient service, so I tried to keep both database work and memory use low.
 
-In memory:
-- Cached objects are immutable and marked `[ImmutableObject(true)]`, so `HybridCache` hands out the same instance on every hit instead of a copy. A unit test checks this.
-- States and LGAs are cached for 24 hours, and `Cache-Control` headers let clients and proxies cache them too.
-- Logging uses source-generated `[LoggerMessage]` methods, which skip formatting when a log level is off.
-- Phone number parsing works on stack-allocated spans.
-- Request bodies are capped at 64 KB.
+On the database side, `DbContext` instances are pooled (`AddDbContextPool`). Read queries use `AsNoTracking` and select only the columns the response needs. Every lookup has an index behind it: phone, email, (customer, created) for the latest OTP, and (status, onboarded-at) for the customer list. IDs are sequential GUIDs so the clustered index doesn't fragment. The customer list is paginated at 100 per page at most, so even a very large customer table can't produce a huge response.
 
-The container uses a chiseled .NET image, which is small, has no shell and runs as a non-root user. The running API uses about 110 MB of memory.
+In memory, cached objects are immutable and marked `[ImmutableObject(true)]`, which lets `HybridCache` hand out the same instance on every hit instead of a fresh copy; a unit test checks this. States and LGAs are cached for 24 hours, and `Cache-Control` headers let clients and proxies cache them as well. Logging uses source-generated `[LoggerMessage]` methods, which skip formatting entirely when a log level is switched off. Phone number parsing works on stack-allocated spans, and request bodies are capped at 64 KB.
+
+The container uses a chiseled .NET image, which is small, has no shell and runs as a non-root user. The running API sits at about 110 MB of memory.
 
 ### API conventions
 
-- Errors use RFC 9457 problem details with a stable `code` (e.g. `otp.expired`), a `traceId`, and per-field `errors` for validation failures.
-- Every endpoint accepts a `CancellationToken`.
-- Status codes follow HTTP meaning: 202 when an OTP is sent, 409 for conflicts, 429 with `Retry-After` when rate limited.
-- Enums are serialised as strings.
+I tried to make the API predictable for whoever builds a client against it:
+- Errors use RFC 9457 problem details with a stable `code` (e.g. `otp.expired`), a `traceId` for finding the request in the logs, and per-field `errors` for validation failures.
+- Every endpoint accepts a `CancellationToken`, so abandoned requests stop doing work.
+- Status codes mean what HTTP says they mean: 202 when an OTP is sent, 409 for conflicts, 429 with `Retry-After` when a limit is hit.
+- Enums are serialised as strings, so responses read as `"Onboarded"` rather than `2`.
 - Swagger is generated from XML comments, with examples.
-- A global exception handler returns problem details and never exposes stack traces.
+- A global exception handler turns anything unexpected into problem details and never exposes a stack trace.
 
 ### Error format
+
+This is what a client sees when the LGA doesn't match the state:
 
 ```json
 {
@@ -288,29 +285,31 @@ The container uses a chiseled .NET image, which is small, has no shell and runs 
 
 ## Assumptions
 
-1. Only Nigerian mobile numbers are accepted, written as `080…`, `234…` or `+234…`; spaces and dashes are ignored. Numbers are stored in E.164 form (`+2348031234567`). Valid prefixes are 070, 080, 081, 090 and 091.
-2. Only the phone number is verified, because that is all the brief asks for. The email is checked for format and uniqueness, but no verification email is sent.
-3. The phone number identifies an onboarding. `verify-otp` and `resend-otp` take the phone number and the verification token from the latest step 1 or resend response. Submitting step 1 again with the same unverified phone number replaces the pending details, sends a new OTP and invalidates the old token, so an abandoned attempt cannot block the number forever. A client that loses its token starts step 1 again.
+The brief leaves some details open, so here is how I filled them in:
+
+1. Only Nigerian mobile numbers are accepted, written as `080…`, `234…` or `+234…`, with spaces and dashes ignored. Whatever the input format, numbers are stored in E.164 form (`+2348031234567`), so the same number can't be registered twice by writing it differently. Valid prefixes are 070, 080, 081, 090 and 091.
+2. Only the phone number is verified, because that's all the brief asks for. The email is checked for format and uniqueness, but no verification email is sent.
+3. The phone number identifies an onboarding. `verify-otp` and `resend-otp` take the phone number and the verification token from the latest step 1 or resend response. Submitting step 1 again with the same unverified phone number replaces the pending details, sends a new OTP and invalidates the old token, so an abandoned attempt can't block the number forever. A client that loses its token just starts step 1 again.
 4. An unverified registration releases its email address after 24 hours (configurable). Until then, using that email with a different phone number returns `409 customer.email_pending_verification`.
-5. "Returns all customers" is paginated: 20 per page by default, 100 at most. An unpaginated list would keep growing with the customer base and eventually cause memory and latency problems. The response includes `totalCount` and `totalPages`.
-6. States and LGAs are identified by ID, which clients get from `/api/v1/states` and `/api/v1/states/{id}/lgas`. The data covers the 36 states, the FCT and 774 LGAs. It comes from [xosasx/nigerian-local-government-areas](https://github.com/xosasx/nigerian-local-government-areas) (MIT licence) and matches the official LGA count for every state. One name is corrected: the FCT's "Abuja" is listed as "Abuja Municipal".
-7. Passwords must be 8 to 128 characters with at least one uppercase letter, one lowercase letter, one digit and one symbol. They are stored as ASP.NET Core Identity PBKDF2 hashes (HMAC-SHA512, 100,000 iterations) and are never returned or logged.
-8. The ALAT API, as tested on 11 December 2026:
-   - The portal says a subscription key (`Ocp-Apim-Subscription-Key`) is required, but the live endpoint answers without one. The key is optional configuration and is only sent when set.
-   - The portal documents `result` as a single object, but the live API returns an array, with an extra `bankLogo` field. The client follows the live API.
+5. "Returns all customers" is paginated, with 20 per page by default and 100 at most. A list that returned everyone at once would keep growing with the customer base until it became a memory and latency problem. The response includes `totalCount` and `totalPages`, so a client can still walk through everyone.
+6. States and LGAs are identified by ID, which clients get from `/api/v1/states` and `/api/v1/states/{id}/lgas`. The data covers the 36 states, the FCT and 774 LGAs. It comes from [xosasx/nigerian-local-government-areas](https://github.com/xosasx/nigerian-local-government-areas) (MIT licence), and I checked it against the official LGA count for every state. One name is corrected: the FCT's "Abuja" is listed as "Abuja Municipal".
+7. Passwords must be 8 to 128 characters with at least one uppercase letter, one lowercase letter, one digit and one symbol. They're stored as ASP.NET Core Identity PBKDF2 hashes (HMAC-SHA512, 100,000 iterations) and are never returned or logged.
+8. The ALAT API didn't behave quite as its portal describes. As tested on 11 December 2026:
+   - The portal says a subscription key (`Ocp-Apim-Subscription-Key`) is required, but the live endpoint answers without one. I made the key optional configuration that's only sent when set.
+   - The portal documents `result` as a single object, but the live API returns an array, with an extra `bankLogo` field. The client follows what the live API actually returns.
    - Entries without a name or code are skipped.
    - Duplicate entries from ALAT are passed through as they are. For example, code `035` appears twice, as "ALATbyWEMA" and "WEMA BANK".
-9. The endpoints have no authentication, since the brief doesn't mention any. In production the service would sit behind the bank's API gateway or identity provider, and the customer list would need a staff role.
-10. The OTP appears in responses only in Development. `developmentOtp` exists so reviewers can test without an SMS provider, and the app refuses to start if `Otp:ExposeOtpInResponse` is enabled anywhere else.
-11. Rate limits are per client IP. Behind a reverse proxy, forwarded headers would need to be configured so the limit applies to the real client IP.
-12. The error responses differ depending on whether a phone number has started or finished onboarding, so a caller can tell which numbers are registered. That is normal for a sign-up flow, where the user needs to be told "this number is already registered"; the rate limits slow down anyone trying to check numbers in bulk.
+9. The endpoints have no authentication, since the brief doesn't mention any. In production this service would sit behind the bank's API gateway or identity provider, and the customer list would need a staff role.
+10. The OTP appears in responses only in Development. `developmentOtp` exists so reviewers can test without an SMS provider, and the app refuses to start if `Otp:ExposeOtpInResponse` is switched on anywhere else.
+11. Rate limits are per client IP. Behind a reverse proxy, forwarded headers would need configuring so the limit applies to the real client IP and not the proxy's.
+12. The error responses differ depending on whether a phone number has started or finished onboarding, so a caller can tell which numbers are registered. That's normal for a sign-up flow, where the user has to be told "this number is already registered", and the rate limits slow down anyone trying to check numbers in bulk.
 
 ## What production would add
 
-These were out of scope for the assessment:
-- a real SMS provider behind `IOtpSender`, ideally sent through an outbox so no OTP is lost;
+Some things were out of scope for an assessment but would be next on my list for a real deployment:
+- a real SMS provider behind `IOtpSender`, ideally sent through an outbox so no OTP is ever lost;
 - authentication and authorisation;
 - OpenTelemetry traces and metrics;
-- a shared Redis cache behind `HybridCache` when running more than one instance;
+- a shared Redis cache behind `HybridCache` once more than one instance is running;
 - migrations run as a deployment step instead of at start-up;
 - secrets in Azure Key Vault.
