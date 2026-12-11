@@ -47,8 +47,12 @@ public sealed class OnboardingApiTests(OnboardingApiFactory factory)
         return (await response.Content.ReadFromJsonAsync<OtpDispatchResponse>(Json, Ct))!;
     }
 
-    private Task<HttpResponseMessage> VerifyAsync(string phone, string otp) =>
-        _client.PostAsJsonAsync("/api/v1/customers/onboarding/verify-otp", new VerifyOtpRequest { PhoneNumber = phone, Otp = otp }, Json, Ct);
+    private Task<HttpResponseMessage> VerifyAsync(string phone, string verificationToken, string otp) =>
+        _client.PostAsJsonAsync(
+            "/api/v1/customers/onboarding/verify-otp",
+            new VerifyOtpRequest { PhoneNumber = phone, VerificationToken = verificationToken, Otp = otp },
+            Json,
+            Ct);
 
     private static async Task<JsonElement> ProblemAsync(HttpResponseMessage response)
     {
@@ -68,7 +72,7 @@ public sealed class OnboardingApiTests(OnboardingApiFactory factory)
         // Not onboarded yet: invisible to the customer endpoints.
         (await _client.GetAsync($"/api/v1/customers/{started.CustomerId}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
 
-        var verify = await VerifyAsync(phone, started.DevelopmentOtp!);
+        var verify = await VerifyAsync(phone, started.VerificationToken, started.DevelopmentOtp!);
         verify.StatusCode.ShouldBe(HttpStatusCode.OK);
         var customer = (await verify.Content.ReadFromJsonAsync<CustomerResponse>(Json, Ct))!;
         customer.Id.ShouldBe(started.CustomerId);
@@ -118,7 +122,7 @@ public sealed class OnboardingApiTests(OnboardingApiFactory factory)
     {
         var phone = NewPhone();
         var started = await StartAsync(NewRequest(phone));
-        (await VerifyAsync(phone, started.DevelopmentOtp!)).StatusCode.ShouldBe(HttpStatusCode.OK);
+        (await VerifyAsync(phone, started.VerificationToken, started.DevelopmentOtp!)).StatusCode.ShouldBe(HttpStatusCode.OK);
 
         var again = await _client.PostAsJsonAsync("/api/v1/customers/onboarding", NewRequest(phone), Json, Ct);
 
@@ -133,7 +137,7 @@ public sealed class OnboardingApiTests(OnboardingApiFactory factory)
         var started = await StartAsync(NewRequest(phone));
         var wrongOtp = started.DevelopmentOtp == "000000" ? "111111" : "000000";
 
-        var response = await VerifyAsync(phone, wrongOtp);
+        var response = await VerifyAsync(phone, started.VerificationToken, wrongOtp);
 
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         (await ProblemAsync(response)).GetProperty("code").GetString().ShouldBe("otp.invalid");
@@ -141,13 +145,30 @@ public sealed class OnboardingApiTests(OnboardingApiFactory factory)
     }
 
     [Fact]
+    public async Task Verify_WithTheCorrectOtpButAnotherSessionsToken_IsRejected()
+    {
+        var phone = NewPhone();
+        var started = await StartAsync(NewRequest(phone));
+        var otherSession = await StartAsync(NewRequest(NewPhone()));
+
+        var response = await VerifyAsync(phone, otherSession.VerificationToken, started.DevelopmentOtp!);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+        (await ProblemAsync(response)).GetProperty("code").GetString().ShouldBe("otp.verification_token_mismatch");
+        (await _client.GetAsync($"/api/v1/customers/{started.CustomerId}", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    [Fact]
     public async Task ResendOtp_WithinCooldown_Returns429WithRetryAfter()
     {
         var phone = NewPhone();
-        await StartAsync(NewRequest(phone));
+        var started = await StartAsync(NewRequest(phone));
 
         var response = await _client.PostAsJsonAsync(
-            "/api/v1/customers/onboarding/resend-otp", new ResendOtpRequest { PhoneNumber = phone }, Json, Ct);
+            "/api/v1/customers/onboarding/resend-otp",
+            new ResendOtpRequest { PhoneNumber = phone, VerificationToken = started.VerificationToken },
+            Json,
+            Ct);
 
         response.StatusCode.ShouldBe(HttpStatusCode.TooManyRequests);
         response.Headers.RetryAfter.ShouldNotBeNull();

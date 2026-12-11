@@ -6,7 +6,7 @@ using Wema.Onboarding.Domain.Otp;
 
 namespace Wema.Onboarding.Application.Customers;
 
-public readonly record struct IssuedOtp(string Code, OtpChallenge Challenge);
+public readonly record struct IssuedOtp(string Code, string VerificationToken, OtpChallenge Challenge);
 
 public sealed class OtpIssuer(
     IOtpChallengeRepository challenges,
@@ -39,11 +39,16 @@ public sealed class OtpIssuer(
         previous?.Supersede();
 
         var code = generator.Generate(_options.Length);
-        var challenge = OtpChallenge.Issue(customer, hasher.Hash(code), now, _options.Lifetime, _options.MaxAttempts);
+        var verificationToken = generator.GenerateVerificationToken();
+        var challenge = OtpChallenge.Issue(
+            customer, hasher.Hash(code), hasher.Hash(verificationToken), now, _options.Lifetime, _options.MaxAttempts);
         challenges.Add(challenge);
 
-        return new IssuedOtp(code, challenge);
+        return new IssuedOtp(code, verificationToken, challenge);
     }
+
+    public bool IsIssuedFor(OtpChallenge challenge, string verificationToken) =>
+        challenge.IsIssuedFor(hasher.Hash(verificationToken));
 
     public OtpVerificationResult Verify(OtpChallenge challenge, string code, DateTimeOffset now) =>
         challenge.Verify(hasher.Hash(code), now);

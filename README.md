@@ -38,8 +38,8 @@ All routes are under `/api/v1`. Errors use the [RFC 9457 problem details format]
 | Method | Route | What it does |
 |---|---|---|
 | `POST` | `/api/v1/customers/onboarding` | Step 1. Validates the details, saves the customer as `PendingVerification` and sends an OTP. Returns 202. |
-| `POST` | `/api/v1/customers/onboarding/verify-otp` | Step 2. Checks the OTP and marks the customer `Onboarded`. Returns 200 with the customer. |
-| `POST` | `/api/v1/customers/onboarding/resend-otp` | Sends a new OTP for a pending onboarding, at most once every 60 seconds. |
+| `POST` | `/api/v1/customers/onboarding/verify-otp` | Step 2. Checks the OTP and the verification token from step 1, and marks the customer `Onboarded`. Returns 200 with the customer. |
+| `POST` | `/api/v1/customers/onboarding/resend-otp` | Sends a new OTP and a new verification token for a pending onboarding, at most once every 60 seconds. |
 | `GET` | `/api/v1/customers?page=1&pageSize=20` | All onboarded customers, newest first, 100 per page at most. |
 | `GET` | `/api/v1/customers/{id}` | One onboarded customer. |
 | `GET` | `/api/v1/states` | The 36 states and the FCT, for picking a `stateId`. |
@@ -60,13 +60,14 @@ curl http://localhost:8080/api/v1/states/25/lgas
 curl -X POST http://localhost:8080/api/v1/customers/onboarding \
   -H "Content-Type: application/json" \
   -d '{"phoneNumber":"08031234567","email":"ada@example.com","password":"Str0ng!Passw0rd","stateId":25,"lgaId":516}'
-# 202 -> {"customerId":"…","phoneNumber":"+234803****567","status":"PendingVerification",
-#         "otpExpiresAt":"…","resendAvailableAt":"…","developmentOtp":"482913"}
+# 202 -> {"customerId":"…","verificationToken":"mhhmZwZJi4N-…","phoneNumber":"+234803****567",
+#         "status":"PendingVerification","otpExpiresAt":"…","resendAvailableAt":"…","developmentOtp":"482913"}
 
-# 3. Verify the OTP (from "developmentOtp", or from the API log line "[MOCK SMS] …")
+# 3. Verify the OTP (from "developmentOtp", or from the API log line "[MOCK SMS] …"),
+#    sending back the verificationToken from step 2
 curl -X POST http://localhost:8080/api/v1/customers/onboarding/verify-otp \
   -H "Content-Type: application/json" \
-  -d '{"phoneNumber":"08031234567","otp":"482913"}'
+  -d '{"phoneNumber":"08031234567","verificationToken":"<verificationToken>","otp":"482913"}'
 # 200 -> the customer, status "Onboarded"
 
 # 4. The customer now appears in the list
@@ -81,6 +82,7 @@ Some error cases to try:
 - Onboarding a phone number that is already verified returns 409.
 - A wrong OTP returns 400 `otp.invalid` with the number of attempts left. After five wrong attempts the OTP is locked.
 - Calling `resend-otp` again within 60 seconds returns 429 with a `Retry-After` header.
+- Verifying with the right OTP but a different or older `verificationToken` returns 400 `otp.verification_token_mismatch`.
 
 ## Prerequisites
 
@@ -159,10 +161,10 @@ dotnet ef migrations script --idempotent --output migrate.sql \
 ## Running the tests
 
 ```bash
-# Unit tests: no external dependencies, run in under a second (134 tests)
+# Unit tests: no external dependencies, run in under a second (141 tests)
 dotnet test --project tests/Wema.Onboarding.UnitTests
 
-# Integration tests: need Docker running; Testcontainers starts a throwaway SQL Server (12 tests)
+# Integration tests: need Docker running; Testcontainers starts a throwaway SQL Server (13 tests)
 dotnet test --project tests/Wema.Onboarding.IntegrationTests
 
 # Everything, with code coverage
@@ -223,6 +225,7 @@ The OTP handling:
 - The database stores an HMAC-SHA256 hash of the code, keyed with a server secret. A plain hash would be useless here: a 6-digit code has only a million possible values, so anyone with the database could reverse it instantly.
 - Codes are compared in constant time.
 - A code expires after 5 minutes, works once, and locks after 5 wrong attempts. Sending a new code cancels the previous one.
+- Each OTP comes with a random verification token that only the requester receives. Step 2 and resends must send it back, and a newer OTP makes the old token stop working. Without it, someone could re-submit step 1 with a victim's phone number and their own email and password; the victim would then receive the new code and, by entering it, confirm the other person's details.
 - Resends wait 60 seconds, and the OTP endpoints have a per-IP rate limit, which limits both SMS cost and guessing.
 - `rowversion` columns stop parallel guesses from getting past the attempt limit. Unique indexes turn two simultaneous registrations of the same phone into a 409 instead of a 500.
 - The brief allows the SMS to be mocked, so `LoggingOtpSender` writes it to the log: `[MOCK SMS] To +234803****567: Your Wema Bank onboarding code is …`.
@@ -287,7 +290,7 @@ The container uses a chiseled .NET image, which is small, has no shell and runs 
 
 1. Only Nigerian mobile numbers are accepted, written as `080…`, `234…` or `+234…`; spaces and dashes are ignored. Numbers are stored in E.164 form (`+2348031234567`). Valid prefixes are 070, 080, 081, 090 and 091.
 2. Only the phone number is verified, because that is all the brief asks for. The email is checked for format and uniqueness, but no verification email is sent.
-3. The phone number identifies an onboarding. `verify-otp` and `resend-otp` take the phone number and the code. Submitting step 1 again with the same unverified phone number replaces the pending details and sends a new OTP, so an abandoned attempt cannot block the number forever.
+3. The phone number identifies an onboarding. `verify-otp` and `resend-otp` take the phone number and the verification token from the latest step 1 or resend response. Submitting step 1 again with the same unverified phone number replaces the pending details, sends a new OTP and invalidates the old token, so an abandoned attempt cannot block the number forever. A client that loses its token starts step 1 again.
 4. An unverified registration releases its email address after 24 hours (configurable). Until then, using that email with a different phone number returns `409 customer.email_pending_verification`.
 5. "Returns all customers" is paginated: 20 per page by default, 100 at most. An unpaginated list would keep growing with the customer base and eventually cause memory and latency problems. The response includes `totalCount` and `totalPages`.
 6. States and LGAs are identified by ID, which clients get from `/api/v1/states` and `/api/v1/states/{id}/lgas`. The data covers the 36 states, the FCT and 774 LGAs. It comes from [xosasx/nigerian-local-government-areas](https://github.com/xosasx/nigerian-local-government-areas) (MIT licence) and matches the official LGA count for every state. One name is corrected: the FCT's "Abuja" is listed as "Abuja Municipal".
@@ -300,6 +303,7 @@ The container uses a chiseled .NET image, which is small, has no shell and runs 
 9. The endpoints have no authentication, since the brief doesn't mention any. In production the service would sit behind the bank's API gateway or identity provider, and the customer list would need a staff role.
 10. The OTP appears in responses only in Development. `developmentOtp` exists so reviewers can test without an SMS provider, and the app refuses to start if `Otp:ExposeOtpInResponse` is enabled anywhere else.
 11. Rate limits are per client IP. Behind a reverse proxy, forwarded headers would need to be configured so the limit applies to the real client IP.
+12. The error responses differ depending on whether a phone number has started or finished onboarding, so a caller can tell which numbers are registered. That is normal for a sign-up flow, where the user needs to be told "this number is already registered"; the rate limits slow down anyone trying to check numbers in bulk.
 
 ## What production would add
 

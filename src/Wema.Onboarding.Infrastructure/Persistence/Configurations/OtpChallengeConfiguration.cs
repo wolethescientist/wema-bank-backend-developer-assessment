@@ -13,6 +13,7 @@ internal sealed class OtpChallengeConfiguration : IEntityTypeConfiguration<OtpCh
         builder.Property(o => o.Id).ValueGeneratedOnAdd();
 
         builder.Property(o => o.CodeHash).HasMaxLength(32).IsFixedLength().IsRequired();
+        builder.Property(o => o.VerificationTokenHash).HasMaxLength(32).IsFixedLength().IsRequired();
         builder.Property(o => o.Status).HasConversion<byte>().IsRequired();
         builder.Property(o => o.RowVersion).IsRowVersion();
 

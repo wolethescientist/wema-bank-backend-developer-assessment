@@ -9,6 +9,11 @@ internal static class CustomerRules
     public const string PhoneNumberMessage =
         "'Phone Number' must be a valid Nigerian mobile number, e.g. 08031234567 or +2348031234567.";
 
+    public const int MaxVerificationTokenLength = 64;
+
+    public static IRuleBuilderOptions<T, string> ValidVerificationToken<T>(this IRuleBuilder<T, string> rule) =>
+        rule.NotEmpty().MaximumLength(MaxVerificationTokenLength);
+
     public static IRuleBuilderOptions<T, string> ValidNigerianPhoneNumber<T>(this IRuleBuilder<T, string> rule) =>
         rule.NotEmpty()
             .Must(value => NigerianPhoneNumber.TryNormalize(value, out _))
@@ -50,6 +55,7 @@ public sealed class VerifyOtpRequestValidator : AbstractValidator<VerifyOtpReque
         var length = options.Value.Length;
 
         RuleFor(x => x.PhoneNumber).ValidNigerianPhoneNumber();
+        RuleFor(x => x.VerificationToken).ValidVerificationToken();
 
         RuleFor(x => x.Otp)
             .NotEmpty()
@@ -64,5 +70,6 @@ public sealed class ResendOtpRequestValidator : AbstractValidator<ResendOtpReque
     public ResendOtpRequestValidator()
     {
         RuleFor(x => x.PhoneNumber).ValidNigerianPhoneNumber();
+        RuleFor(x => x.VerificationToken).ValidVerificationToken();
     }
 }

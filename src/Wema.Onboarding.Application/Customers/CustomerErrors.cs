@@ -72,6 +72,12 @@ public static class OtpErrors
         "There is no active OTP for this onboarding. Please request a new one.",
         "otp");
 
+    public static readonly Error VerificationTokenMismatch = Error.Validation(
+        "otp.verification_token_mismatch",
+        "This verification token does not belong to the latest OTP for this phone number. "
+        + "Use the token from your most recent onboarding or resend-otp response, or start onboarding again.",
+        "verificationToken");
+
     public static Error ResendTooSoon(TimeSpan retryAfter) => new(
         "otp.resend_too_soon",
         $"A new OTP can be requested in {Math.Ceiling(retryAfter.TotalSeconds)} second(s).",

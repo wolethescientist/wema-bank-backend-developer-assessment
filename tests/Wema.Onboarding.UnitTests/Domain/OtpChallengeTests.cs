@@ -12,7 +12,16 @@ public sealed class OtpChallengeTests
     private static OtpChallenge NewChallenge(string code = "123456", int maxAttempts = 3)
     {
         var customer = Customer.Register("+2348031234567", "ada@example.com", "hash", 25, 516, TestData.Now);
-        return OtpChallenge.Issue(customer, Hasher.Hash(code), TestData.Now, Lifetime, maxAttempts);
+        return OtpChallenge.Issue(customer, Hasher.Hash(code), Hasher.Hash("token"), TestData.Now, Lifetime, maxAttempts);
+    }
+
+    [Fact]
+    public void IsIssuedFor_MatchesOnlyTheTokenItWasIssuedWith()
+    {
+        var challenge = NewChallenge();
+
+        challenge.IsIssuedFor(Hasher.Hash("token")).ShouldBeTrue();
+        challenge.IsIssuedFor(Hasher.Hash("another-token")).ShouldBeFalse();
     }
 
     [Fact]
@@ -117,8 +126,9 @@ public sealed class OtpChallengeTests
     {
         var customer = Customer.Register("+2348031234567", "ada@example.com", "hash", 25, 516, TestData.Now);
 
-        Should.Throw<ArgumentException>(() => OtpChallenge.Issue(customer, [], TestData.Now, Lifetime, 3));
-        Should.Throw<ArgumentOutOfRangeException>(() => OtpChallenge.Issue(customer, [1], TestData.Now, TimeSpan.Zero, 3));
-        Should.Throw<ArgumentOutOfRangeException>(() => OtpChallenge.Issue(customer, [1], TestData.Now, Lifetime, 0));
+        Should.Throw<ArgumentException>(() => OtpChallenge.Issue(customer, [], [1], TestData.Now, Lifetime, 3));
+        Should.Throw<ArgumentException>(() => OtpChallenge.Issue(customer, [1], [], TestData.Now, Lifetime, 3));
+        Should.Throw<ArgumentOutOfRangeException>(() => OtpChallenge.Issue(customer, [1], [1], TestData.Now, TimeSpan.Zero, 3));
+        Should.Throw<ArgumentOutOfRangeException>(() => OtpChallenge.Issue(customer, [1], [1], TestData.Now, Lifetime, 0));
     }
 }

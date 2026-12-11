@@ -111,6 +111,11 @@ public sealed partial class CustomerOnboardingService(
         var now = timeProvider.GetUtcNow();
 
         var latest = await otpIssuer.GetLatestAsync(customer, cancellationToken);
+        if (latest is null || !otpIssuer.IsIssuedFor(latest, request.VerificationToken))
+        {
+            return OtpErrors.VerificationTokenMismatch;
+        }
+
         var cooldown = otpIssuer.EnsureCooldownElapsed(latest, now);
         if (!cooldown.IsSuccess)
         {
@@ -138,6 +143,13 @@ public sealed partial class CustomerOnboardingService(
         if (challenge is null)
         {
             return OtpErrors.NotActive;
+        }
+
+        // A re-submission of step 1 replaces the pending details and issues a new token. Requiring the
+        // token stops someone else's re-submission from being confirmed by the phone owner's OTP.
+        if (!otpIssuer.IsIssuedFor(challenge, request.VerificationToken))
+        {
+            return OtpErrors.VerificationTokenMismatch;
         }
 
         var now = timeProvider.GetUtcNow();
@@ -275,6 +287,7 @@ public sealed partial class CustomerOnboardingService(
 
         return new OtpDispatchResponse(
             customer.Id,
+            issued.VerificationToken,
             maskedPhone,
             customer.Status,
             issued.Challenge.ExpiresAt,

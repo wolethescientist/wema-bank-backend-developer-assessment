@@ -10,11 +10,13 @@ public interface IPasswordHasher
 public interface IOtpGenerator
 {
     string Generate(int length);
+
+    string GenerateVerificationToken();
 }
 
 public interface IOtpHasher
 {
-    /// <summary>Keyed hash of an OTP, so a leaked database does not reveal live codes.</summary>
+    /// <summary>Keyed hash of an OTP or verification token, so a leaked database does not reveal live values.</summary>
     byte[] Hash(string code);
 }
 

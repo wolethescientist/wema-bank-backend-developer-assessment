@@ -63,6 +63,17 @@ public sealed class RandomOtpGeneratorTests
     {
         Should.Throw<ArgumentOutOfRangeException>(() => new RandomOtpGenerator().Generate(3));
     }
+
+    [Fact]
+    public void GenerateVerificationToken_IsUrlSafe_AndUnique()
+    {
+        var generator = new RandomOtpGenerator();
+
+        var tokens = Enumerable.Range(0, 100).Select(_ => generator.GenerateVerificationToken()).ToList();
+
+        tokens.ShouldAllBe(t => t.Length == 43 && t.All(c => char.IsAsciiLetterOrDigit(c) || c == '-' || c == '_'));
+        tokens.Distinct().Count().ShouldBe(100);
+    }
 }
 
 public sealed class IdentityPasswordHasherTests

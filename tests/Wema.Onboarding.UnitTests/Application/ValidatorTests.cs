@@ -91,7 +91,18 @@ public sealed class VerifyOtpRequestValidatorTests
     [Fact]
     public void SixDigitOtp_Passes()
     {
-        _validator.Validate(new VerifyOtpRequest { PhoneNumber = "08031234567", Otp = "012345" }).IsValid.ShouldBeTrue();
+        _validator.Validate(new VerifyOtpRequest { PhoneNumber = "08031234567", VerificationToken = "token", Otp = "012345" })
+            .IsValid.ShouldBeTrue();
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("an-overlong-token-that-is-well-past-the-sixty-four-character-limit")]
+    public void MissingOrOverlongToken_IsRejected(string token)
+    {
+        var result = _validator.Validate(new VerifyOtpRequest { PhoneNumber = "08031234567", VerificationToken = token, Otp = "012345" });
+
+        result.Errors.ShouldContain(e => e.PropertyName == nameof(VerifyOtpRequest.VerificationToken));
     }
 
     [Theory]

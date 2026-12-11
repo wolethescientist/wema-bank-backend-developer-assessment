@@ -16,6 +16,7 @@ public sealed class CustomerOnboardingServiceTests
     private const string Phone = "08031234567";
     private const string PhoneE164 = "+2348031234567";
     private const string Otp = "123456";
+    private const string Token = "verification-token";
 
     private readonly ICustomerRepository _customers = Substitute.For<ICustomerRepository>();
     private readonly IOtpChallengeRepository _challenges = Substitute.For<IOtpChallengeRepository>();
@@ -41,6 +42,7 @@ public sealed class CustomerOnboardingServiceTests
         _locations.GetCatalogAsync(Arg.Any<CancellationToken>()).Returns(TestData.Catalog);
         _passwordHasher.Hash(Arg.Any<string>()).Returns("pbkdf2-hash");
         _otpGenerator.Generate(6).Returns(Otp);
+        _otpGenerator.GenerateVerificationToken().Returns(Token);
     }
 
     private CustomerOnboardingService CreateSut() => new(
@@ -72,7 +74,8 @@ public sealed class CustomerOnboardingServiceTests
 
     private OtpChallenge ChallengeFor(Customer customer, DateTimeOffset issuedAt, string code = Otp)
     {
-        var challenge = OtpChallenge.Issue(customer, _otpHasher.Hash(code), issuedAt, _otpOptions.Lifetime, _otpOptions.MaxAttempts);
+        var challenge = OtpChallenge.Issue(
+            customer, _otpHasher.Hash(code), _otpHasher.Hash(Token), issuedAt, _otpOptions.Lifetime, _otpOptions.MaxAttempts);
         _challenges.GetLatestForCustomerAsync(customer.Id, Arg.Any<CancellationToken>()).Returns(challenge);
         return challenge;
     }
@@ -253,7 +256,52 @@ public sealed class CustomerOnboardingServiceTests
 
     // ---------- Verify OTP ----------
 
-    private static VerifyOtpRequest Verify(string otp = Otp) => new() { PhoneNumber = Phone, Otp = otp };
+    private static VerifyOtpRequest Verify(string otp = Otp, string token = Token) =>
+        new() { PhoneNumber = Phone, VerificationToken = token, Otp = otp };
+
+    [Fact]
+    public async Task Verify_WithATokenThatIsNotTheLatest_IsRejected_WithoutUsingAnAttempt()
+    {
+        var pending = PendingCustomer();
+        _customers.GetByPhoneNumberAsync(PhoneE164, Arg.Any<CancellationToken>()).Returns(pending);
+        var challenge = ChallengeFor(pending, TestData.Now);
+
+        var result = await CreateSut().VerifyOtpAsync(Verify(token: "some-other-token"), TestContext.Current.CancellationToken);
+
+        result.Error.ShouldBe(OtpErrors.VerificationTokenMismatch);
+        challenge.FailedAttempts.ShouldBe(0);
+        pending.Status.ShouldBe(CustomerStatus.PendingVerification);
+        await _unitOfWork.DidNotReceive().SaveChangesAsync(Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task Verify_AfterSomeoneElseResubmitsThePhoneNumber_TheOwnersOtpCannotConfirmTheirDetails()
+    {
+        Customer? saved = null;
+        OtpChallenge? latest = null;
+        _customers.When(c => c.Add(Arg.Any<Customer>())).Do(call => saved = call.Arg<Customer>());
+        _customers.GetByPhoneNumberAsync(PhoneE164, Arg.Any<CancellationToken>()).Returns(_ => saved);
+        _challenges.When(c => c.Add(Arg.Any<OtpChallenge>())).Do(call => latest = call.Arg<OtpChallenge>());
+        _challenges.GetLatestForCustomerAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>()).Returns(_ => latest);
+        _otpGenerator.Generate(6).Returns("111111", "222222");
+        _otpGenerator.GenerateVerificationToken().Returns("owner-token", "other-token");
+        var sut = CreateSut();
+        var ct = TestContext.Current.CancellationToken;
+
+        var owner = await sut.StartOnboardingAsync(ValidRequest(email: "owner@example.com"), ct);
+        _time.Advance(TimeSpan.FromSeconds(61));
+        var other = await sut.StartOnboardingAsync(ValidRequest(email: "other@example.com"), ct);
+
+        // The second code goes to the owner's phone; they enter it together with their own token.
+        var result = await sut.VerifyOtpAsync(
+            new VerifyOtpRequest { PhoneNumber = Phone, VerificationToken = owner.Value.VerificationToken, Otp = "222222" }, ct);
+
+        owner.Value.VerificationToken.ShouldBe("owner-token");
+        other.Value.VerificationToken.ShouldBe("other-token");
+        result.Error.ShouldBe(OtpErrors.VerificationTokenMismatch);
+        saved!.Status.ShouldBe(CustomerStatus.PendingVerification);
+        latest!.Status.ShouldBe(OtpChallengeStatus.Active);
+    }
 
     [Fact]
     public async Task Verify_WithCorrectOtp_CompletesOnboarding()
@@ -382,7 +430,22 @@ public sealed class CustomerOnboardingServiceTests
 
     // ---------- Resend OTP ----------
 
-    private static ResendOtpRequest Resend() => new() { PhoneNumber = Phone };
+    private static ResendOtpRequest Resend(string token = Token) => new() { PhoneNumber = Phone, VerificationToken = token };
+
+    [Fact]
+    public async Task Resend_WithATokenThatIsNotTheLatest_IsRejected()
+    {
+        var pending = PendingCustomer();
+        _customers.GetByPhoneNumberAsync(PhoneE164, Arg.Any<CancellationToken>()).Returns(pending);
+        var old = ChallengeFor(pending, TestData.Now);
+        _time.Advance(TimeSpan.FromSeconds(61));
+
+        var result = await CreateSut().ResendOtpAsync(Resend("some-other-token"), TestContext.Current.CancellationToken);
+
+        result.Error.ShouldBe(OtpErrors.VerificationTokenMismatch);
+        old.Status.ShouldBe(OtpChallengeStatus.Active);
+        _challenges.DidNotReceive().Add(Arg.Any<OtpChallenge>());
+    }
 
     [Fact]
     public async Task Resend_AfterCooldown_IssuesNewOtp_AndSupersedesTheOldOne()

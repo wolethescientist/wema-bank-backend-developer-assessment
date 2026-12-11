@@ -13,14 +13,15 @@ public sealed class CustomersController(
     ICustomerOnboardingService onboarding,
     ICustomerQueryService queries) : ApiControllerBase
 {
-    /// <summary>Step 1 — start onboarding.</summary>
+    /// <summary>Step 1: start onboarding.</summary>
     /// <remarks>
     /// Validates the details (including that the LGA belongs to the chosen state), saves the customer as
     /// <c>PendingVerification</c> and sends an OTP to the phone number (simulated: it is written to the log).
     /// Onboarding is not complete until the OTP is verified with <c>POST /api/v1/customers/onboarding/verify-otp</c>.
     ///
-    /// Submitting again with the same phone number before verifying replaces the pending details and
-    /// sends a new OTP (subject to the resend cooldown).
+    /// The response contains a <c>verificationToken</c>; send it with the OTP in step 2.
+    /// Submitting again with the same phone number before verifying replaces the pending details, sends a new
+    /// OTP (subject to the resend cooldown) and makes the previous token stop working.
     /// </remarks>
     /// <response code="202">OTP sent; onboarding is waiting for verification.</response>
     /// <response code="400">Invalid input, unknown state/LGA, or the LGA is not in the selected state.</response>
@@ -38,13 +39,14 @@ public sealed class CustomersController(
         return result.IsSuccess ? Accepted(result.Value) : Problem(result.Error);
     }
 
-    /// <summary>Step 2 — verify the phone number and complete onboarding.</summary>
+    /// <summary>Step 2: verify the phone number and complete onboarding.</summary>
     /// <remarks>
-    /// OTPs expire after 5 minutes and lock after 5 wrong attempts (both configurable); request a new one with
-    /// <c>POST /api/v1/customers/onboarding/resend-otp</c>.
+    /// Needs the phone number, the OTP and the <c>verificationToken</c> from the latest onboarding or resend-otp
+    /// response. OTPs expire after 5 minutes and lock after 5 wrong attempts (both configurable); request a new
+    /// one with <c>POST /api/v1/customers/onboarding/resend-otp</c>.
     /// </remarks>
     /// <response code="200">Phone number verified; the customer is now onboarded.</response>
-    /// <response code="400">Incorrect, expired or locked OTP (see the <c>code</c> field).</response>
+    /// <response code="400">Incorrect, expired or locked OTP, or a token that is not the latest (see the <c>code</c> field).</response>
     /// <response code="404">No onboarding was started for this phone number.</response>
     /// <response code="409">Onboarding was already completed, or a concurrent request changed it.</response>
     [HttpPost("onboarding/verify-otp")]
@@ -60,8 +62,9 @@ public sealed class CustomersController(
     }
 
     /// <summary>Send a new OTP for a pending onboarding.</summary>
-    /// <response code="202">A new OTP was sent; any previous OTP no longer works.</response>
-    /// <response code="400">Invalid phone number.</response>
+    /// <remarks>Needs the <c>verificationToken</c> from the latest response; the reply contains a new one.</remarks>
+    /// <response code="202">A new OTP was sent; any previous OTP and token no longer work.</response>
+    /// <response code="400">Invalid phone number, or a token that is not the latest.</response>
     /// <response code="404">No onboarding was started for this phone number.</response>
     /// <response code="409">Onboarding was already completed.</response>
     /// <response code="429">The resend cooldown has not elapsed (see the <c>Retry-After</c> header).</response>

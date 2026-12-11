@@ -1,3 +1,4 @@
+using System.Buffers.Text;
 using System.Security.Cryptography;
 using System.Text;
 using Microsoft.AspNetCore.Identity;
@@ -32,6 +33,8 @@ internal sealed class RandomOtpGenerator : IOtpGenerator
         ArgumentOutOfRangeException.ThrowIfLessThan(length, 4);
         return RandomNumberGenerator.GetString(Digits, length);
     }
+
+    public string GenerateVerificationToken() => Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(32));
 }
 
 public sealed class OtpSecurityOptions
