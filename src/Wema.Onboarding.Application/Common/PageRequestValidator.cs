@@ -6,7 +6,8 @@ public sealed class PageRequestValidator : AbstractValidator<PageRequest>
 {
     public PageRequestValidator()
     {
-        RuleFor(x => x.Page).GreaterThanOrEqualTo(1);
+        // Upper bound keeps (Page - 1) * PageSize from overflowing.
+        RuleFor(x => x.Page).InclusiveBetween(1, int.MaxValue / PageRequest.MaxPageSize);
         RuleFor(x => x.PageSize).InclusiveBetween(1, PageRequest.MaxPageSize);
     }
 }

@@ -37,7 +37,7 @@ internal sealed class CustomerRepository(OnboardingDbContext db) : ICustomerRepo
         var onboarded = db.Customers.AsNoTracking().Where(c => c.Status == CustomerStatus.Onboarded);
 
         var totalCount = await onboarded.CountAsync(cancellationToken);
-        if (totalCount == 0 || page.Skip >= totalCount)
+        if (totalCount == 0 || page.Offset() >= totalCount)
         {
             return new PagedResponse<CustomerResponse>([], page.Page, page.PageSize, totalCount);
         }
@@ -45,7 +45,7 @@ internal sealed class CustomerRepository(OnboardingDbContext db) : ICustomerRepo
         var items = await onboarded
             .OrderByDescending(c => c.OnboardedAt)
             .ThenBy(c => c.Id)
-            .Skip(page.Skip)
+            .Skip(page.Offset())
             .Take(page.PageSize)
             .Select(ToResponse)
             .ToListAsync(cancellationToken);

@@ -24,5 +24,6 @@ public sealed record PageRequest
     /// <example>20</example>
     public int PageSize { get; init; } = DefaultPageSize;
 
-    public int Skip => (Page - 1) * PageSize;
+    /// <summary>Rows to skip for this page.</summary>
+    public int Offset() => (Page - 1) * PageSize;
 }
