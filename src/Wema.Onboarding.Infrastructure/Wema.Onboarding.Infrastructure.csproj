@@ -9,6 +9,9 @@
     <PackageReference Include="Microsoft.Extensions.Identity.Core" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Persistence\Seed\nigeria-states-lgas.json" LogicalName="Wema.Onboarding.Seed.nigeria-states-lgas.json" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="Wema.Onboarding.UnitTests" />
   </ItemGroup>
 </Project>

@@ -24,7 +24,7 @@ public sealed record OnboardCustomerRequest
     public int StateId { get; init; }
 
     /// <summary>LGA, from <c>GET /api/v1/states/{stateId}/lgas</c>. Must belong to <see cref="StateId"/>.</summary>
-    /// <example>496</example>
+    /// <example>516</example>
     public int LgaId { get; init; }
 }
 
