@@ -210,7 +210,7 @@ Step 1 also returns a verification token, which steps 2 and resends must send ba
 
 ### The LGA must belong to the state
 
-The API checks this against a cached list of states and LGAs, so it costs no database call, and the error names both places, e.g. `'Ikeja' is not an LGA in Abia State.` The database enforces the same rule with a composite foreign key on `(LgaId, StateId)`, so a mismatched customer can't be stored even if the application check were bypassed.
+The API checks this against a cached list of states and LGAs, so it costs no database call, and the error names both places, e.g. `'Ikeja' is not an LGA in Abia.` The database enforces the same rule with a composite foreign key on `(LgaId, StateId)`, so a mismatched customer can't be stored even if the application check were bypassed.
 
 ### Banks from ALAT
 

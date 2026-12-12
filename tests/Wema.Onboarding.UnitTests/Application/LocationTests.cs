@@ -28,7 +28,7 @@ public sealed class LocationCatalogTests
 
         result.IsSuccess.ShouldBeFalse();
         result.Error.Code.ShouldBe("location.lga_not_in_state");
-        result.Error.Message.ShouldBe("'Ikeja' is not an LGA in Abia State.");
+        result.Error.Message.ShouldBe("'Ikeja' is not an LGA in Abia.");
         result.Error.FieldErrors!.Keys.ShouldBe(["lgaId"]);
     }
 

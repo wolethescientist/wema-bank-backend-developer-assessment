@@ -11,7 +11,7 @@ public static class LocationErrors
         Error.Validation("location.lga_not_found", $"LGA with id {lgaId} does not exist.", "lgaId");
 
     public static Error LgaNotInState(string lgaName, string stateName) =>
-        Error.Validation("location.lga_not_in_state", $"'{lgaName}' is not an LGA in {stateName} State.", "lgaId");
+        Error.Validation("location.lga_not_in_state", $"'{lgaName}' is not an LGA in {stateName}.", "lgaId");
 
     public static Error StateNotFoundResource(int stateId) =>
         new("location.state_not_found", $"State with id {stateId} does not exist.", ErrorType.NotFound);

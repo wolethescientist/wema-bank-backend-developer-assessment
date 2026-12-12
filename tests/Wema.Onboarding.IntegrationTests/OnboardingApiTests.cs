@@ -98,7 +98,7 @@ public sealed class OnboardingApiTests(OnboardingApiFactory factory)
         response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
         var problem = await ProblemAsync(response);
         problem.GetProperty("code").GetString().ShouldBe("location.lga_not_in_state");
-        problem.GetProperty("errors").GetProperty("lgaId")[0].GetString().ShouldBe("'Ikeja' is not an LGA in Abia State.");
+        problem.GetProperty("errors").GetProperty("lgaId")[0].GetString().ShouldBe("'Ikeja' is not an LGA in Abia.");
     }
 
     [Fact]
