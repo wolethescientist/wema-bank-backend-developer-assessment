@@ -194,7 +194,10 @@ public sealed class OnboardingApiTests(OnboardingApiFactory factory)
         lgas!.Count.ShouldBe(20);
         lgas.ShouldContain(new LgaResponse(IkejaId, "Ikeja"));
 
-        (await _client.GetAsync("/api/v1/states/999/lgas", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        var unknownState = await _client.GetAsync("/api/v1/states/999/lgas", Ct);
+        unknownState.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+        unknownState.Headers.CacheControl!.NoStore.ShouldBeTrue();
+        unknownState.Headers.CacheControl.Public.ShouldBeFalse();
     }
 
     [Fact]

@@ -24,6 +24,9 @@ public abstract class ApiControllerBase : ControllerBase
             _ => StatusCodes.Status500InternalServerError,
         };
 
+        // [ResponseCache] writes its header before the action runs, so errors would be cached too.
+        Response.Headers.CacheControl = "no-store";
+
         if (error.RetryAfter is { } retryAfter)
         {
             Response.Headers.RetryAfter = Math.Ceiling(retryAfter.TotalSeconds).ToString(CultureInfo.InvariantCulture);
