@@ -240,6 +240,9 @@ public sealed class CustomerOnboardingServiceTests
         result.Error.Type.ShouldBe(ErrorType.TooManyRequests);
         result.Error.RetryAfter.ShouldBe(TimeSpan.FromSeconds(40));
         await _otpSender.DidNotReceiveWithAnyArgs().SendAsync(default!, default!, default, TestContext.Current.CancellationToken);
+        _passwordHasher.DidNotReceiveWithAnyArgs().Hash(default!);
+        await _customers.DidNotReceiveWithAnyArgs().GetByEmailAsync(default!, TestContext.Current.CancellationToken);
+        _customers.DidNotReceiveWithAnyArgs().Remove(default!);
     }
 
     [Fact]

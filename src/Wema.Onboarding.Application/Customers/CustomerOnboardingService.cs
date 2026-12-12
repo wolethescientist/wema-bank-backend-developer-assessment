@@ -63,6 +63,18 @@ public sealed partial class CustomerOnboardingService(
             return CustomerErrors.PhoneAlreadyRegistered;
         }
 
+        // Same phone number, never verified: let the customer start again, but respect the OTP cooldown.
+        OtpChallenge? previousOtp = null;
+        if (customer is not null)
+        {
+            previousOtp = await otpIssuer.GetLatestAsync(customer, cancellationToken);
+            var cooldown = otpIssuer.EnsureCooldownElapsed(previousOtp, now);
+            if (!cooldown.IsSuccess)
+            {
+                return cooldown.Error;
+            }
+        }
+
         var emailCheck = await EnsureEmailAvailableAsync(email, customer, now, cancellationToken);
         if (!emailCheck.IsSuccess)
         {
@@ -72,7 +84,6 @@ public sealed partial class CustomerOnboardingService(
         // Hashing is deliberately slow, so it runs only after the cheap checks have passed.
         var passwordHash = passwordHasher.Hash(request.Password);
 
-        OtpChallenge? previousOtp = null;
         if (customer is null)
         {
             customer = Customer.Register(phoneNumber, email, passwordHash, request.StateId, request.LgaId, now);
@@ -80,14 +91,6 @@ public sealed partial class CustomerOnboardingService(
         }
         else
         {
-            // Same phone number, never verified: let the customer start again, but respect the OTP cooldown.
-            previousOtp = await otpIssuer.GetLatestAsync(customer, cancellationToken);
-            var cooldown = otpIssuer.EnsureCooldownElapsed(previousOtp, now);
-            if (!cooldown.IsSuccess)
-            {
-                return cooldown.Error;
-            }
-
             customer.UpdatePendingRegistration(email, passwordHash, request.StateId, request.LgaId, now);
         }
 
