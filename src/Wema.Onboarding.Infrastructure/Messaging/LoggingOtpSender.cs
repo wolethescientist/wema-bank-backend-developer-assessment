@@ -12,12 +12,19 @@ internal sealed partial class LoggingOtpSender(ILogger<LoggingOtpSender> logger)
 {
     public Task SendAsync(string phoneNumber, string code, TimeSpan validFor, CancellationToken cancellationToken)
     {
-        LogSimulatedSms(logger, NigerianPhoneNumber.Mask(phoneNumber), code, (int)validFor.TotalMinutes);
+        LogSimulatedSms(logger, NigerianPhoneNumber.Mask(phoneNumber), code, Describe(validFor));
         return Task.CompletedTask;
     }
 
+    private static string Describe(TimeSpan validFor) => validFor.TotalMinutes switch
+    {
+        1 => "1 minute",
+        > 1 when validFor.Seconds == 0 => $"{(int)validFor.TotalMinutes} minutes",
+        _ => $"{(int)Math.Ceiling(validFor.TotalSeconds)} seconds",
+    };
+
     [LoggerMessage(
         Level = LogLevel.Information,
-        Message = "[MOCK SMS] To {MaskedPhone}: Your Wema Bank onboarding code is {Code}. It expires in {Minutes} minutes.")]
-    private static partial void LogSimulatedSms(ILogger logger, string maskedPhone, string code, int minutes);
+        Message = "[MOCK SMS] To {MaskedPhone}: Your Wema Bank onboarding code is {Code}. It expires in {ExpiresIn}.")]
+    private static partial void LogSimulatedSms(ILogger logger, string maskedPhone, string code, string expiresIn);
 }
