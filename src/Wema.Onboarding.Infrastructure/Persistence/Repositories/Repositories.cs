@@ -66,6 +66,7 @@ internal sealed class OtpChallengeRepository(OnboardingDbContext db) : IOtpChall
         db.OtpChallenges
             .Where(o => o.CustomerId == customerId)
             .OrderByDescending(o => o.CreatedAt)
+            .ThenByDescending(o => o.Id)
             .FirstOrDefaultAsync(cancellationToken);
 
     public void Add(OtpChallenge challenge) => db.OtpChallenges.Add(challenge);
