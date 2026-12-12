@@ -29,6 +29,8 @@ public sealed class NigerianPhoneNumberTests
     [InlineData("080312345678")] // too long
     [InlineData("08231234567")] // 082 is not a mobile range
     [InlineData("06031234567")] // 06x is not a mobile range
+    [InlineData("07112345678")] // 071 is not a mobile range
+    [InlineData("+2347112345678")]
     [InlineData("+14155552671")] // not Nigerian
     [InlineData("+23408031234567")] // trunk zero after country code
     [InlineData("0803123456a")]

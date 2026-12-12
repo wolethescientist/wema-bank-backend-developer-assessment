@@ -66,6 +66,6 @@ public static partial class NigerianPhoneNumber
         e164.Length < 10 ? "****" : string.Concat(e164.AsSpan(0, 7), "****", e164.AsSpan(e164.Length - 3));
 
     // Ten-digit mobile numbers allocated by the NCC begin with 70, 80, 81, 90 or 91.
-    [GeneratedRegex(@"^[789][01]\d{8}$", RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"^(?:70|[89][01])\d{8}$", RegexOptions.CultureInvariant)]
     private static partial Regex SubscriberNumber();
 }
