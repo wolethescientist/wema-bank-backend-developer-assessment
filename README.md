@@ -214,7 +214,7 @@ The API checks this against a cached list of states and LGAs, so it costs no dat
 
 ### Banks from ALAT
 
-The service calls ALAT's `GetAllBanks` operation, the one listed as "Get Banks" in the portal, through a typed `HttpClient` with retries and timeouts, and returns the banks as our own `BankResponse` list. ALAT takes about a second to answer and the list rarely changes, so the result is cached for an hour. If ALAT goes down after we've fetched the list once, the service answers with the last list it got and tries ALAT again a minute later. If ALAT has never answered since the service started, the endpoint returns a 503 saying the bank directory is unavailable.
+The service calls ALAT's `GetAllBanks` operation, the one listed as "Get Banks" in the portal, through a typed `HttpClient` with retries and timeouts, and returns the banks as our own `BankResponse` list. ALAT takes about a second to answer and the list rarely changes, so the result is cached for an hour. If ALAT goes down after we've fetched the list once, the service answers with the last list it got and tries ALAT again a minute later. If ALAT has never answered since the service started, the endpoint returns a 503 saying ALAT's endpoint is unavailable, so it's clear the outage is upstream.
 
 ### Performance
 

@@ -47,7 +47,7 @@ public static class BankErrors
 {
     public static readonly Error DirectoryUnavailable = new(
         "banks.directory_unavailable",
-        "The bank directory is temporarily unavailable. Please try again shortly.",
+        "ALAT's GetAllBanks endpoint is temporarily unavailable, so the bank list could not be loaded. Please try again shortly.",
         ErrorType.ServiceUnavailable);
 }
 
