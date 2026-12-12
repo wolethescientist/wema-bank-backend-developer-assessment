@@ -1,6 +1,10 @@
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
+using Wema.Onboarding.Infrastructure;
 using Wema.Onboarding.Infrastructure.Persistence.Seed;
 using Wema.Onboarding.Infrastructure.Security;
 
@@ -140,4 +144,35 @@ public sealed class LocationSeedDataTests
         lagos.Id.ShouldBe(25);
         lagos.Lgas.Single(l => l.Name == "Ikeja").Id.ShouldBe(516);
     }
+}
+
+public sealed class OtpHashingKeyStartupCheckTests
+{
+    private static OtpSecurityOptions Resolve(string? key, string environmentName)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?> { ["Otp:HashingKey"] = key })
+            .Build();
+        var environment = Substitute.For<IHostEnvironment>();
+        environment.EnvironmentName.Returns(environmentName);
+
+        using var provider = new ServiceCollection().AddInfrastructure(configuration, environment).BuildServiceProvider();
+        return provider.GetRequiredService<IOptions<OtpSecurityOptions>>().Value;
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("                                ")] // 32 spaces
+    [InlineData("too-short")]
+    public void OutsideDevelopment_AMissingBlankOrShortKey_FailsStartup(string? key) =>
+        Should.Throw<OptionsValidationException>(() => Resolve(key, Environments.Production));
+
+    [Fact]
+    public void OutsideDevelopment_AKeyOfAtLeast32Characters_IsAccepted() =>
+        Resolve(new string('k', 32), Environments.Production).HashingKey.ShouldBe(new string('k', 32));
+
+    [Fact]
+    public void InDevelopment_AMissingKey_IsAllowed() =>
+        Resolve(null, Environments.Development).HashingKey.ShouldBeNull();
 }

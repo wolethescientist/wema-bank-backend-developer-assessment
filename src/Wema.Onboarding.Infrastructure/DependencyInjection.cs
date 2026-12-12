@@ -66,7 +66,7 @@ public static class DependencyInjection
         services.AddOptions<OtpSecurityOptions>()
             .Bind(configuration.GetSection(OtpSecurityOptions.SectionName))
             .Validate(
-                o => string.IsNullOrEmpty(o.HashingKey)
+                o => string.IsNullOrWhiteSpace(o.HashingKey)
                     ? environment.IsDevelopment()
                     : o.HashingKey.Length >= OtpSecurityOptions.MinimumKeyLength,
                 $"Otp:HashingKey must be at least {OtpSecurityOptions.MinimumKeyLength} characters, and is required outside Development.")
