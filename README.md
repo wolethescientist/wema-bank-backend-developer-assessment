@@ -169,7 +169,7 @@ dotnet ef migrations script --idempotent --output migrate.sql \
 The unit tests need nothing but the SDK. The integration tests need Docker running, because they start their own throwaway SQL Server.
 
 ```bash
-# Unit tests: no external dependencies, run in under a second (142 tests)
+# Unit tests: no external dependencies, run in under a second (150 tests)
 dotnet test --project tests/Wema.Onboarding.UnitTests
 
 # Integration tests: need Docker running; Testcontainers starts a throwaway SQL Server (13 tests)
@@ -181,7 +181,7 @@ dotnet test --coverage
 
 The unit tests prove the business rules: an LGA must belong to the selected state, and onboarding only completes after a correct OTP, including expiry, lock-out, resends and the verification token. They also cover duplicate phone numbers and emails, the validators, the bank list caching and the ALAT client. The integration tests run the real API against a real SQL Server, go through the whole onboarding flow, and check that the database itself rejects an LGA from the wrong state.
 
-All 155 tests pass. GitHub Actions ([`ci.yml`](.github/workflows/ci.yml)) runs them on every push, and the badge at the top of this page shows the latest result.
+All 163 tests pass. GitHub Actions ([`ci.yml`](.github/workflows/ci.yml)) runs them on every push, and the badge at the top of this page shows the latest result.
 
 ## How it works
 
