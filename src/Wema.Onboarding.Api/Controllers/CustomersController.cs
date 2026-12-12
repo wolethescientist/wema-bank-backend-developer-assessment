@@ -49,12 +49,14 @@ public sealed class CustomersController(
     /// <response code="400">Incorrect, expired or locked OTP, or a token that is not the latest (see the <c>code</c> field).</response>
     /// <response code="404">No onboarding was started for this phone number.</response>
     /// <response code="409">Onboarding was already completed, or a concurrent request changed it.</response>
+    /// <response code="429">Too many requests from this client.</response>
     [HttpPost("onboarding/verify-otp")]
     [EnableRateLimiting(RateLimitingSetup.OtpPolicy)]
     [ProducesResponseType<CustomerResponse>(StatusCodes.Status200OK, "application/json")]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status409Conflict, "application/problem+json")]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status429TooManyRequests, "application/problem+json")]
     public async Task<IActionResult> VerifyOtp(VerifyOtpRequest request, CancellationToken cancellationToken)
     {
         var result = await onboarding.VerifyOtpAsync(request, cancellationToken);
