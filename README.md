@@ -254,7 +254,15 @@ The API checks this against a cached list of states and LGAs, so it costs no dat
 
 ### Banks from ALAT
 
-The service calls ALAT's `GetAllBanks` operation, the one listed as "Get Banks" in the portal, through a typed `HttpClient` with retries and timeouts, and returns the banks as our own `BankResponse` list. ALAT takes about a second to answer and the list rarely changes, so the result is cached for an hour. If ALAT goes down after we've fetched the list once, the service answers with the last list it got and tries ALAT again a minute later. If ALAT has never answered since the service started, the endpoint returns a 503 saying ALAT's endpoint is unavailable, so it's clear the outage is upstream.
+The service calls ALAT's `GetAllBanks` operation, the one listed as "Get Banks" in the portal, through a typed `HttpClient` with retries and timeouts, and returns the banks as its own `BankResponse` list. ALAT takes about a second to answer and the list rarely changes, so the result is cached for an hour. If ALAT goes down after the service has fetched the list once, the service answers with the last list it got and tries ALAT again a minute later. If ALAT has never answered since the service started, the endpoint returns a 503 saying ALAT's endpoint is unavailable, so it's clear the outage is upstream.
+
+**ALAT's endpoint has been down since 11 December**
+
+When I first tested ALAT's GetAllBanks endpoint, on 11 December 2026 at 3:01 pm, it answered 200 OK in about a second with 499 banks. It was a plain request, with no subscription key and no extra headers. I then built the banks endpoint on top of it and tested it the same afternoon, and it returned all 499 banks as well.
+
+About six hours later, at around 9:16 pm, ALAT's endpoint started failing, and it has failed every time I've tried since, up to 14 December. It waits about 22 seconds and then answers 500 Internal Server Error. I've tried both versions of the API, v1 and v2, with no key, with a made-up subscription key, and with the extra Cache-Control header that the portal's test console sends, and all of them fail the same way. Other addresses on the same gateway answer straight away, so the problem is in ALAT's service behind the gateway, not in how the request is made.
+
+While ALAT is down, the banks endpoint returns a 503 whose message says ALAT's GetAllBanks endpoint is unavailable. As soon as ALAT answers again, the endpoint returns the bank list with no change needed.
 
 ### Performance
 
