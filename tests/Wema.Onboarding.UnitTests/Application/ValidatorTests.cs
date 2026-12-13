@@ -76,6 +76,14 @@ public sealed class OnboardCustomerRequestValidatorTests
     }
 
     [Fact]
+    public void EmptyPhoneNumber_GetsOneMessage()
+    {
+        var result = _validator.Validate(Valid() with { PhoneNumber = "" });
+
+        result.Errors.ShouldHaveSingleItem().ErrorMessage.ShouldBe("'Phone Number' must not be empty.");
+    }
+
+    [Fact]
     public void MissingStateAndLga_AreRejected()
     {
         var result = _validator.Validate(Valid() with { StateId = 0, LgaId = -1 });

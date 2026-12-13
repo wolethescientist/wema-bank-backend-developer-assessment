@@ -14,8 +14,9 @@ internal static class CustomerRules
     public static IRuleBuilderOptions<T, string> ValidVerificationToken<T>(this IRuleBuilder<T, string> rule) =>
         rule.NotEmpty().MaximumLength(MaxVerificationTokenLength);
 
-    public static IRuleBuilderOptions<T, string> ValidNigerianPhoneNumber<T>(this IRuleBuilder<T, string> rule) =>
-        rule.NotEmpty()
+    public static IRuleBuilderOptions<T, string> ValidNigerianPhoneNumber<T>(this IRuleBuilderInitial<T, string> rule) =>
+        rule.Cascade(CascadeMode.Stop)
+            .NotEmpty()
             .Must(value => NigerianPhoneNumber.TryNormalize(value, out _))
             .WithMessage(PhoneNumberMessage);
 }
