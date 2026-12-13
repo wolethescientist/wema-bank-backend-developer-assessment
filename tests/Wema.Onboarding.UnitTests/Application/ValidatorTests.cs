@@ -117,6 +117,14 @@ public sealed class VerifyOtpRequestValidatorTests
 
         result.Errors.ShouldContain(e => e.PropertyName == nameof(VerifyOtpRequest.Otp));
     }
+
+    [Fact]
+    public void NullOtp_IsRejected_AsEmpty()
+    {
+        var result = _validator.Validate(new VerifyOtpRequest { PhoneNumber = "08031234567", VerificationToken = "token", Otp = null! });
+
+        result.Errors.ShouldHaveSingleItem().ErrorMessage.ShouldBe("'Otp' must not be empty.");
+    }
 }
 
 public sealed class PageRequestValidatorTests

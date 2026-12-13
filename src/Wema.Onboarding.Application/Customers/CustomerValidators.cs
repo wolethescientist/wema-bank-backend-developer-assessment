@@ -57,7 +57,9 @@ public sealed class VerifyOtpRequestValidator : AbstractValidator<VerifyOtpReque
         RuleFor(x => x.PhoneNumber).ValidNigerianPhoneNumber();
         RuleFor(x => x.VerificationToken).ValidVerificationToken();
 
+        // Stop at the first failure, so a null OTP is reported as empty instead of reaching the digit check.
         RuleFor(x => x.Otp)
+            .Cascade(CascadeMode.Stop)
             .NotEmpty()
             .Length(length)
             .Must(otp => otp.All(char.IsAsciiDigit))
