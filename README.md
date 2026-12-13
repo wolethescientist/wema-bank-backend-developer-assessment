@@ -4,23 +4,106 @@
 
 This is my solution to the Wema Bank backend assessment. It's an ASP.NET Core service with three jobs: onboard a customer once they've proved they own their phone number with an OTP, list the customers who have finished onboarding, and pass through the bank list from the ALAT tech-test API. Data lives in SQL Server through Entity Framework Core, and every endpoint is documented in Swagger.
 
-If you just want to see it working, the quick start below gets you to Swagger with one command, and the walkthrough after it takes a customer from sign-up to the customer list. After the setup and test instructions, a short section explains how the code is organised, and the README ends with the assumptions I made where the brief left room for interpretation.
+The README follows the order the brief asks for. The setup instructions come first: prerequisites, configuration, database setup and migrations, then running the API and the tests. After that comes a walkthrough of the endpoints, a short section on how the code is organised, and the assumptions I made where the brief left room for interpretation.
 
-Contents: [quick start](#quick-start-with-docker) · [endpoints](#endpoints) · [walkthrough](#walkthrough-onboard-a-customer) · [prerequisites](#prerequisites) · [running without Docker](#running-the-api-without-docker) · [configuration](#configuration) · [database and migrations](#database-and-migrations) · [tests](#running-the-tests) · [how it works](#how-it-works) · [assumptions](#assumptions)
+Contents: [setup instructions](#setup-instructions) · [prerequisites](#1-prerequisites) · [configuration](#2-configuration) · [database setup and migrations](#3-database-setup-and-migrations) · [running the API](#4-running-the-api) · [running the tests](#5-running-the-tests) · [trying it out](#trying-it-out) · [how it works](#how-it-works) · [assumptions](#assumptions)
 
-## Quick start with Docker
+## Setup instructions
 
-All you need is Docker Desktop (or Docker Engine with Compose v2). Copy the example environment file, give SQL Server a password, and start everything:
+The quickest way to run everything is Docker: install the prerequisites, create the `.env` file, and run `docker compose up --build`. The five steps below go through each part in order, starting from a copy of the repository:
+
+```bash
+git clone https://github.com/wolethescientist/wema-bank-backend-developer-assessment.git
+cd wema-bank-backend-developer-assessment
+```
+
+### 1. Prerequisites
+
+| Tool | Version | Needed for |
+|---|---|---|
+| [Docker](https://www.docker.com/products/docker-desktop/) | any recent version, with Compose v2 | SQL Server, the compose setup and the integration tests |
+| [.NET SDK](https://dotnet.microsoft.com/download/dotnet/10.0) | 10.0 (LTS) | running the API without Docker, and running the tests |
+| SQL Server | 2019 or later | only if you'd rather use your own instance than Docker |
+
+To run the API with Docker, Docker is all you need. The .NET SDK is only needed to run the API straight from the source or to run the tests.
+
+I targeted .NET 10 because it's the current long-term support release. A newer SDK such as .NET 11 will build the code, but running the API and the tests still needs the .NET 10 runtime, which comes with the .NET 10 SDK. On macOS that's `brew install --cask dotnet-sdk@10`.
+
+### 2. Configuration
+
+Copy the example environment file and give SQL Server a password. That's the only value you have to fill in:
 
 ```bash
 cp .env.example .env
 # edit .env and set MSSQL_SA_PASSWORD, e.g. Local_Dev_Passw0rd! (8+ chars, upper, lower, digit, symbol; no ';')
+```
+
+`.env` is git-ignored, so the password never ends up in the repository. These are the values it holds:
+
+| Variable | Required | Notes |
+|---|---|---|
+| `MSSQL_SA_PASSWORD` | yes | The SQL Server `sa` password. Docker Compose uses it to start SQL Server and to build the API's connection string. |
+| `OTP_HASHING_KEY` | no, under Docker | Secret used to hash stored OTPs, at least 32 characters. Left empty, a random key is used for each run. |
+| `ALAT_SUBSCRIPTION_KEY` | no | Leave it empty. ALAT's portal lists a subscription key, but the endpoint currently works without one. |
+| `API_PORT` / `SQL_PORT` | no | The ports on your machine, `8080` and `1433` by default. |
+
+Inside the app, settings follow the usual ASP.NET Core order: `appsettings.json`, then `appsettings.{Environment}.json`, then user-secrets (Development only), then environment variables, with later sources winning. Environment variables use `__` for nesting, e.g. `ConnectionStrings__OnboardingDb`. Nothing secret is committed to the repository. The settings you might want to change are:
+
+| Setting | Default | Notes |
+|---|---|---|
+| `ConnectionStrings:OnboardingDb` | none | Required. The SQL Server connection string. Docker Compose sets it for you. |
+| `Database:ApplyMigrationsOnStartup` | `false` (`true` in Development) | Applies EF migrations at start-up. |
+| `Swagger:Enabled` | `false` (`true` in Development) | Serves Swagger UI at `/swagger`. |
+| `Otp:Length` / `Lifetime` / `MaxAttempts` / `ResendCooldown` | `6` / `00:05:00` / `5` / `00:01:00` | The OTP policy. |
+| `Otp:HashingKey` | none | Secret used to hash stored OTPs, at least 32 characters. Required outside Development. In Development an empty key is replaced by a random one for each run. |
+| `Otp:ExposeOtpInResponse` | `false` (`true` in Development) | Includes the OTP in responses for testing. The app refuses to start if this is on outside Development. |
+| `Onboarding:PendingRegistrationTtl` | `1.00:00:00` | How long an unverified registration keeps its email address reserved. |
+| `AlatApi:BaseUrl` | `https://wema-alatdev-apimgt.azure-api.net/alat-test/` | The ALAT tech-test API gateway. |
+| `AlatApi:SubscriptionKey` | none | Optional `Ocp-Apim-Subscription-Key`, only sent when set (see [assumptions](#assumptions)). |
+| `BankDirectory:CacheDuration` | `01:00:00` | How long the bank list is cached. |
+| `RateLimiting:OtpPermitLimit` / `OtpWindow` / `GlobalPermitsPerMinute` | `10` / `00:01:00` / `300` | Rate limits per client IP. |
+
+Every option is validated when the app starts. A typo in a setting stops the app straight away with a message saying what's wrong, which I find much easier to deal with than a failure on the first request that happens to use it.
+
+### 3. Database setup and migrations
+
+With Docker Compose there is nothing to do here: SQL Server 2022 starts in a container, and the API applies the migrations itself when it starts. The same happens when you run the API in Development without Docker.
+
+The schema is managed with EF Core migrations in `src/Wema.Onboarding.Infrastructure/Persistence/Migrations`. The first migration creates the tables and seeds the 36 states, the FCT and 774 LGAs. The second adds the verification token column described under [how it works](#onboarding-and-the-otp).
+
+| Table | Contents |
+|---|---|
+| `States` | The 36 states and the FCT, with fixed IDs |
+| `Lgas` | The 774 LGAs, each linked to a state |
+| `Customers` | Customers, with unique phone and email, status, PBKDF2 password hash and `rowversion` |
+| `OtpChallenges` | Issued OTPs: keyed hashes of the code and the verification token, expiry, attempts, status and `rowversion` |
+
+If you've turned `Database:ApplyMigrationsOnStartup` off, or you're using your own SQL Server, apply the migrations by hand:
+
+```bash
+dotnet tool restore   # installs the pinned dotnet-ef from dotnet-tools.json
+
+dotnet ef database update \
+  --project src/Wema.Onboarding.Infrastructure \
+  --startup-project src/Wema.Onboarding.Api \
+  --connection "Server=localhost,1433;Database=WemaOnboarding;User Id=sa;Password=<password>;TrustServerCertificate=true"
+
+# Or generate an idempotent SQL script for a DBA to run:
+dotnet ef migrations script --idempotent --output migrate.sql \
+  --project src/Wema.Onboarding.Infrastructure --startup-project src/Wema.Onboarding.Api
+```
+
+### 4. Running the API
+
+**With Docker (recommended)**
+
+```bash
 docker compose up --build
 ```
 
 Then open http://localhost:8080/swagger.
 
-Compose starts SQL Server 2022 and the API. The API waits until the database is healthy, applies the EF Core migrations (which create the schema and seed the 36 states, the FCT and 774 LGAs), and runs in the `Development` environment. I chose Development for compose because it turns Swagger on and includes the OTP in the onboarding response, which means you can test the whole flow without a real SMS provider.
+Compose starts SQL Server and the API. The API waits until the database is healthy, applies the migrations, and runs in the `Development` environment. I chose Development for compose because it turns Swagger on and includes the OTP in the onboarding response, which means you can test the whole flow without a real SMS provider.
 
 The first build has to download the .NET SDK and runtime images and every NuGet package, so give it a few minutes on a slow connection. After that, rebuilding after a code change takes under 10 seconds.
 
@@ -33,7 +116,44 @@ A few things that can go wrong:
 - If port 1433 or 8080 is already taken on your machine, set `SQL_PORT` or `API_PORT` in `.env`.
 - If the `api` container exits at start-up, `docker compose logs api` will tell you why. Nine times out of ten it's a wrong `MSSQL_SA_PASSWORD`, or one that contains `;`.
 
-## Endpoints
+**Without Docker**
+
+If you'd rather run the API straight from the source with `dotnet run`, you still need a SQL Server somewhere. The simplest option is to start only the database container from compose:
+
+```bash
+# 1. Start only SQL Server (uses MSSQL_SA_PASSWORD from .env)
+docker compose up -d sqlserver
+
+# 2. Store the connection string in user-secrets, which live outside the repository
+dotnet user-secrets --project src/Wema.Onboarding.Api set "ConnectionStrings:OnboardingDb" \
+  "Server=localhost,1433;Database=WemaOnboarding;User Id=sa;Password=<your MSSQL_SA_PASSWORD>;TrustServerCertificate=true"
+
+# 3. Run (Development profile: Swagger, automatic migrations, OTP included in responses)
+dotnet run --project src/Wema.Onboarding.Api --launch-profile http
+```
+
+Swagger is then at http://localhost:5080/swagger.
+
+### 5. Running the tests
+
+The tests live in two projects under `tests/`. The unit tests need nothing but the .NET SDK. The integration tests also need Docker running, because they start their own throwaway SQL Server.
+
+```bash
+# Unit tests: no external dependencies, run in under a second (150 tests)
+dotnet test --project tests/Wema.Onboarding.UnitTests
+
+# Integration tests: need Docker running; Testcontainers starts a throwaway SQL Server (13 tests)
+dotnet test --project tests/Wema.Onboarding.IntegrationTests
+
+# Everything, with code coverage
+dotnet test --coverage
+```
+
+The unit tests prove the business rules: an LGA must belong to the selected state, and onboarding only completes after a correct OTP, including expiry, lock-out, resends and the verification token. They also cover duplicate phone numbers and emails, the validators, the bank list caching and the ALAT client. The integration tests run the real API against a real SQL Server, go through the whole onboarding flow, and check that the database itself rejects an LGA from the wrong state.
+
+All 163 tests pass. GitHub Actions ([`ci.yml`](.github/workflows/ci.yml)) runs them on every push, and the badge at the top of this page shows the latest result.
+
+## Trying it out
 
 Everything lives under `/api/v1`, and every error comes back in the same RFC 9457 problem details format, with a stable `code` such as `otp.expired`, so a client only has to handle one error shape.
 
@@ -51,9 +171,7 @@ Everything lives under `/api/v1`, and every error comes back in the same RFC 945
 
 The states and LGAs endpoints aren't in the brief, but onboarding takes a `stateId` and an `lgaId`, and without them a client would have no way of knowing which IDs to send.
 
-## Walkthrough: onboard a customer
-
-Swagger is the easiest way to try this, but here is the same flow with curl so you can see each step:
+Swagger is the easiest way to try the flow, but here it is with curl so you can see each step:
 
 ```bash
 # 1. Pick a state and an LGA (Lagos = 25, Ikeja = 516)
@@ -89,99 +207,6 @@ The error cases are where most of the rules live, so they're worth poking at too
 - A wrong OTP returns 400 `otp.invalid` and tells you how many attempts are left. After five wrong attempts the OTP is locked.
 - Calling `resend-otp` again within 60 seconds returns 429 with a `Retry-After` header.
 - Verifying with the right OTP but a different or older `verificationToken` returns 400 `otp.verification_token_mismatch`. [How it works](#onboarding-and-the-otp) explains why that token exists.
-
-## Prerequisites
-
-| Tool | Version | Needed for |
-|---|---|---|
-| [.NET SDK](https://dotnet.microsoft.com/download/dotnet/10.0) | 10.0 (LTS) | building, running and testing |
-| [Docker](https://www.docker.com/products/docker-desktop/) | any recent version | SQL Server, the compose setup and the integration tests |
-| SQL Server | 2019 or later | only if you'd rather use your own instance than Docker |
-
-I targeted .NET 10 because it's the current long-term support release. A newer SDK such as .NET 11 will build the code, but running the API and the tests still needs the .NET 10 runtime, which comes with the .NET 10 SDK. On macOS that's `brew install --cask dotnet-sdk@10`.
-
-## Running the API without Docker
-
-If you'd rather run the API straight from the source with `dotnet run`, you still need a SQL Server somewhere. The simplest option is to start only the database container from compose:
-
-```bash
-# 1. Start only SQL Server (uses MSSQL_SA_PASSWORD from .env)
-docker compose up -d sqlserver
-
-# 2. Store the connection string in user-secrets, which live outside the repository
-dotnet user-secrets --project src/Wema.Onboarding.Api set "ConnectionStrings:OnboardingDb" \
-  "Server=localhost,1433;Database=WemaOnboarding;User Id=sa;Password=<your MSSQL_SA_PASSWORD>;TrustServerCertificate=true"
-
-# 3. Run (Development profile: Swagger, automatic migrations, OTP included in responses)
-dotnet run --project src/Wema.Onboarding.Api --launch-profile http
-```
-
-Swagger is then at http://localhost:5080/swagger.
-
-## Configuration
-
-Settings follow the usual ASP.NET Core order: `appsettings.json`, then `appsettings.{Environment}.json`, then user-secrets (Development only), then environment variables, with later sources winning. Environment variables use `__` for nesting, e.g. `ConnectionStrings__OnboardingDb`. Nothing secret is committed to the repository, and `.env` is git-ignored.
-
-| Setting | Default | Notes |
-|---|---|---|
-| `ConnectionStrings:OnboardingDb` | none | Required. The SQL Server connection string. |
-| `Database:ApplyMigrationsOnStartup` | `false` (`true` in Development) | Applies EF migrations at start-up. |
-| `Swagger:Enabled` | `false` (`true` in Development) | Serves Swagger UI at `/swagger`. |
-| `Otp:Length` / `Lifetime` / `MaxAttempts` / `ResendCooldown` | `6` / `00:05:00` / `5` / `00:01:00` | The OTP policy. |
-| `Otp:HashingKey` | none | Secret used to hash stored OTPs, at least 32 characters. Required outside Development. In Development an empty key is replaced by a random one for each run. |
-| `Otp:ExposeOtpInResponse` | `false` (`true` in Development) | Includes the OTP in responses for testing. The app refuses to start if this is on outside Development. |
-| `Onboarding:PendingRegistrationTtl` | `1.00:00:00` | How long an unverified registration keeps its email address reserved. |
-| `AlatApi:BaseUrl` | `https://wema-alatdev-apimgt.azure-api.net/alat-test/` | The ALAT tech-test API gateway. |
-| `AlatApi:SubscriptionKey` | none | Optional `Ocp-Apim-Subscription-Key` (see [assumptions](#assumptions)). |
-| `BankDirectory:CacheDuration` | `01:00:00` | How long the bank list is cached. |
-| `RateLimiting:OtpPermitLimit` / `OtpWindow` / `GlobalPermitsPerMinute` | `10` / `00:01:00` / `300` | Rate limits per client IP. |
-
-Every option is validated when the app starts. A typo in a setting stops the app straight away with a message saying what's wrong, which I find much easier to deal with than a failure on the first request that happens to use it.
-
-## Database and migrations
-
-The schema is managed with EF Core migrations in `src/Wema.Onboarding.Infrastructure/Persistence/Migrations`. The first migration creates the tables and seeds the states and LGAs. The second adds the verification token column described under [how it works](#onboarding-and-the-otp).
-
-| Table | Contents |
-|---|---|
-| `States` | The 36 states and the FCT, with fixed IDs |
-| `Lgas` | The 774 LGAs, each linked to a state |
-| `Customers` | Customers, with unique phone and email, status, PBKDF2 password hash and `rowversion` |
-| `OtpChallenges` | Issued OTPs: keyed hashes of the code and the verification token, expiry, attempts, status and `rowversion` |
-
-In Development and under Docker Compose the migrations run by themselves at start-up, so most of the time you won't need to think about them. If you've turned `Database:ApplyMigrationsOnStartup` off, apply them by hand:
-
-```bash
-dotnet tool restore   # installs the pinned dotnet-ef from dotnet-tools.json
-
-dotnet ef database update \
-  --project src/Wema.Onboarding.Infrastructure \
-  --startup-project src/Wema.Onboarding.Api \
-  --connection "Server=localhost,1433;Database=WemaOnboarding;User Id=sa;Password=<password>;TrustServerCertificate=true"
-
-# Or generate an idempotent SQL script for a DBA to run:
-dotnet ef migrations script --idempotent --output migrate.sql \
-  --project src/Wema.Onboarding.Infrastructure --startup-project src/Wema.Onboarding.Api
-```
-
-## Running the tests
-
-The unit tests need nothing but the SDK. The integration tests need Docker running, because they start their own throwaway SQL Server.
-
-```bash
-# Unit tests: no external dependencies, run in under a second (150 tests)
-dotnet test --project tests/Wema.Onboarding.UnitTests
-
-# Integration tests: need Docker running; Testcontainers starts a throwaway SQL Server (13 tests)
-dotnet test --project tests/Wema.Onboarding.IntegrationTests
-
-# Everything, with code coverage
-dotnet test --coverage
-```
-
-The unit tests prove the business rules: an LGA must belong to the selected state, and onboarding only completes after a correct OTP, including expiry, lock-out, resends and the verification token. They also cover duplicate phone numbers and emails, the validators, the bank list caching and the ALAT client. The integration tests run the real API against a real SQL Server, go through the whole onboarding flow, and check that the database itself rejects an LGA from the wrong state.
-
-All 163 tests pass. GitHub Actions ([`ci.yml`](.github/workflows/ci.yml)) runs them on every push, and the badge at the top of this page shows the latest result.
 
 ## How it works
 
