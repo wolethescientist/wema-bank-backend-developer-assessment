@@ -149,9 +149,23 @@ dotnet test --project tests/Wema.Onboarding.IntegrationTests
 dotnet test --coverage
 ```
 
-The unit tests prove the business rules: an LGA must belong to the selected state, and onboarding only completes after a correct OTP, including expiry, lock-out, resends and the verification token. They also cover duplicate phone numbers and emails, the validators, the bank list caching and the ALAT client. The integration tests run the real API against a real SQL Server, go through the whole onboarding flow, and check that the database itself rejects an LGA from the wrong state.
+**Unit tests** (`tests/Wema.Onboarding.UnitTests`) check one piece of code at a time, with the database and ALAT replaced by test doubles. The folders mirror the projects they test:
 
-All 163 tests pass. GitHub Actions ([`ci.yml`](.github/workflows/ci.yml)) runs them on every push, and the badge at the top of this page shows the latest result.
+| File | Tests | What it checks |
+|---|---|---|
+| `Domain/NigerianPhoneNumberTests.cs` | 25 | Which phone formats and prefixes are accepted or rejected, and how numbers are masked in logs |
+| `Domain/CustomerTests.cs` | 8 | A customer starts as pending, can complete onboarding only once, and needs a phone, email and password |
+| `Domain/OtpChallengeTests.cs` | 11 | An OTP expires, works once, counts wrong attempts, locks after five, and is tied to its verification token |
+| `Application/CustomerOnboardingServiceTests.cs` | 28 | The onboarding flow: starting, verifying and resending, the LGA rule, duplicate phones and emails, cooldowns, and wrong, expired or locked OTPs |
+| `Application/LocationTests.cs` | 8 | The LGA must belong to the selected state, and the state and LGA lists |
+| `Application/ValidatorTests.cs` | 32 | Request validation: password strength, email, phone number, OTP format and paging |
+| `Application/BankServiceTests.cs` | 5 | The bank list is cached, and the last list is served when ALAT fails |
+| `Infrastructure/AlatBankDirectoryClientTests.cs` | 8 | Reading ALAT's response, and handling ALAT's errors |
+| `Infrastructure/SecurityAndSeedTests.cs` | 25 | OTP hashing and generation, password hashing, the hashing key check at start-up, and the state and LGA seed data |
+
+**Integration tests** (`tests/Wema.Onboarding.IntegrationTests/OnboardingApiTests.cs`, 13 tests) run the real API against a real SQL Server and call it over HTTP. They go through the whole onboarding flow from sign-up to the customer list, check the error responses for a wrong-state LGA, invalid fields, duplicates, wrong OTPs and the resend cooldown, read states and LGAs from the seeded database, serve banks during an ALAT outage, and check that the database itself rejects an LGA from the wrong state and a duplicate phone number.
+
+When the tests run, the results are printed in the terminal; they aren't stored in the repository. GitHub Actions ([`ci.yml`](.github/workflows/ci.yml)) runs all 163 tests on every push, and the badge at the top of this page shows the latest result. Each run also keeps HTML reports listing every test and its outcome: open the run under the Actions tab and download `test-reports` from its Artifacts section.
 
 ## Trying it out
 
