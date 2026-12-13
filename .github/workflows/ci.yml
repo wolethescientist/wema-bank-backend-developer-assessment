@@ -36,11 +36,26 @@ jobs:
         run: dotnet build Wema.Onboarding.sln --configuration Release --no-restore
 
       - name: Unit tests
-        run: dotnet test --project tests/Wema.Onboarding.UnitTests --configuration Release --no-build --coverage --coverage-output-format cobertura
+        run: >-
+          dotnet test --project tests/Wema.Onboarding.UnitTests --configuration Release --no-build
+          --coverage --coverage-output-format cobertura
+          --results-directory ${{ github.workspace }}/TestResults
+          --report-xunit-html --report-xunit-html-filename unit-tests.html
 
       # Uses Docker (preinstalled on GitHub runners) to start a real SQL Server via Testcontainers.
       - name: Integration tests
-        run: dotnet test --project tests/Wema.Onboarding.IntegrationTests --configuration Release --no-build
+        run: >-
+          dotnet test --project tests/Wema.Onboarding.IntegrationTests --configuration Release --no-build
+          --results-directory ${{ github.workspace }}/TestResults
+          --report-xunit-html --report-xunit-html-filename integration-tests.html
+
+      # The HTML reports list every test and its result; download them from the run's Artifacts section.
+      - name: Upload test reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports
+          path: TestResults/
 
       - name: Check the EF model has no pending migration
         run: |
