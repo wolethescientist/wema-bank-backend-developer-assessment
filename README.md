@@ -139,7 +139,7 @@ Swagger is then at http://localhost:5080/swagger.
 The tests live in two projects under `tests/`. The unit tests need nothing but the .NET SDK. The integration tests also need Docker running, because they start their own throwaway SQL Server.
 
 ```bash
-# Unit tests: no external dependencies, run in under a second (150 tests)
+# Unit tests: no external dependencies, run in under a second (152 tests)
 dotnet test --project tests/Wema.Onboarding.UnitTests
 
 # Integration tests: need Docker running; Testcontainers starts a throwaway SQL Server (13 tests)
@@ -158,14 +158,14 @@ dotnet test --coverage
 | `Domain/OtpChallengeTests.cs` | 11 | An OTP expires, works once, counts wrong attempts, locks after five, and is tied to its verification token |
 | `Application/CustomerOnboardingServiceTests.cs` | 28 | The onboarding flow: starting, verifying and resending, the LGA rule, duplicate phones and emails, cooldowns, and wrong, expired or locked OTPs |
 | `Application/LocationTests.cs` | 8 | The LGA must belong to the selected state, and the state and LGA lists |
-| `Application/ValidatorTests.cs` | 32 | Request validation: password strength, email, phone number, OTP format and paging |
+| `Application/ValidatorTests.cs` | 34 | Request validation: password strength, email, phone number, OTP format and paging |
 | `Application/BankServiceTests.cs` | 5 | The bank list is cached, and the last list is served when ALAT fails |
 | `Infrastructure/AlatBankDirectoryClientTests.cs` | 8 | Reading ALAT's response, and handling ALAT's errors |
 | `Infrastructure/SecurityAndSeedTests.cs` | 25 | OTP hashing and generation, password hashing, the hashing key check at start-up, and the state and LGA seed data |
 
 **Integration tests** (`tests/Wema.Onboarding.IntegrationTests/OnboardingApiTests.cs`, 13 tests) run the real API against a real SQL Server and call it over HTTP. They go through the whole onboarding flow from sign-up to the customer list, check the error responses for a wrong-state LGA, invalid fields, duplicates, wrong OTPs and the resend cooldown, read states and LGAs from the seeded database, serve banks during an ALAT outage, and check that the database itself rejects an LGA from the wrong state and a duplicate phone number.
 
-When the tests run, the results are printed in the terminal; they aren't stored in the repository. GitHub Actions ([`ci.yml`](.github/workflows/ci.yml)) runs all 163 tests on every push, and the badge at the top of this page shows the latest result. Each run also keeps HTML reports listing every test and its outcome: open the run under the Actions tab and download `test-reports` from its Artifacts section.
+When the tests run, the results are printed in the terminal; they aren't stored in the repository. GitHub Actions ([`ci.yml`](.github/workflows/ci.yml)) runs all 165 tests on every push, and the badge at the top of this page shows the latest result. Each run also keeps HTML reports listing every test and its outcome: open the run under the Actions tab and download `test-reports` from its Artifacts section.
 
 ## Trying it out
 
