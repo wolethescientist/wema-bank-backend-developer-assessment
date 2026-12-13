@@ -82,6 +82,7 @@ If you've turned `Database:ApplyMigrationsOnStartup` off, or you're using your o
 
 ```bash
 dotnet tool restore   # installs the pinned dotnet-ef from dotnet-tools.json
+dotnet build          # dotnet-ef needs the projects restored and built first
 
 dotnet ef database update \
   --project src/Wema.Onboarding.Infrastructure \
